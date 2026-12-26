@@ -47,9 +47,9 @@ with engine.begin() as c:
  try:c.execute(text("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT ''"))
  except Exception:pass
 with Session() as s:
- if not s.query(User).filter_by(username="admin").first():
-  _ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
-  if _ap:s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(_ap),role="Administrador",tenant_id=0))
+ _adm=s.query(User).filter_by(username="admin").first();_ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
+ if not _adm and _ap:s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(_ap),role="Administrador",tenant_id=0))
+ elif _adm and os.environ.get("ADMIN_PASSWORD") and not cp(_ap,_adm.password_hash):_adm.password_hash=hp(_ap)
  s.commit()
 app=FastAPI(title="ADVOCACIA PRO");attempts=defaultdict(list)
 def _aware(dt):return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
