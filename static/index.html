@@ -250,7 +250,9 @@ function formCliente(){return `
 <h4>👤 Dados pessoais / da empresa</h4>
 <label style="display:block;margin:8px 0"><b>Tipo de cliente</b><select id="f_tipo" onchange="tipoCliente()"><option>Pessoa física</option><option>Pessoa jurídica</option></select></label>
 ${campoCli('nome','Nome completo / Razão social *','Ex.: Maria da Silva ou Empresa LTDA')}
-${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}
+<div class="grid"><div>${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" class="gold" onclick="consultarDocumento()" style="width:100%">🔎 Consultar CPF/CNPJ</button></label></div></div>
+<div id="consultaDocOut"></div>
+<p class="mut">Consultar busca os registros do escritório (processos, pendências e mandado registrado), preenche o cadastro e guarda na pasta de consulta. Busca nacional em tribunais depende do credenciamento oficial do advogado (token/certificado).</p>
 <div class="grid">${campoCli('rg','RG / Inscrição estadual','Documento complementar')}${campoCli('nascimento','Data de nascimento / Fundação','','date')}</div>
 <div class="grid">${campoCli('estado_civil','Estado civil','Solteiro(a), casado(a)...')}${campoCli('profissao','Profissão / Ramo de atividade','Ex.: Professora / Comércio')}</div>
 ${campoCli('nacionalidade','Nacionalidade','Brasileira')}
@@ -279,6 +281,21 @@ if(d.length==14){let calc=n=>{let soma=0,pos=n-7;for(let i=0;i<n;i++){soma+=+d[i
 return calc(12)==+d[12]&&calc(13)==+d[13]}
 return false}
 function filtrarClientes(){let q=buscaCli.value.toLowerCase();document.querySelectorAll('.cliCard').forEach(c=>c.style.display=c.dataset.busca.includes(q)?'':'none')}
+
+async function consultarDocumento(){let doc=document.getElementById('f_documento').value;
+if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
+consultaDocOut.innerHTML='<p class="mut">Consultando…</p>';
+try{let d=await api('/api/clientes/consultar-documento','POST',{documento:doc});
+Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v)el.value=v});
+let r=d.resumo;
+consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>📁 Pasta de consulta — ${esc(doc)}</h4>
+<p>${d.encontrado?'✅ Cliente encontrado: cadastro preenchido automaticamente.':'Cliente ainda não cadastrado neste escritório.'}</p>
+<p><b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.mandados_registrados}</b> mandado(s) registrado(s) internamente · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s) · <b>${r.execucoes_penais}</b> execução(ões) penal(is)</p>
+${d.processos.map(x=>'<p>⚖️ '+esc(x.numero_cnj||'')+' — '+esc(x.status||'em andamento')+'</p>').join('')}
+${d.mandados_registrados.length?'<p style="color:#b00020"><b>⚠️ Mandado registrado:</b> confira na pasta do processo.</p>':'<p>Nenhum mandado registrado nos dados internos.</p>'}
+<p class="mut">${esc(d.aviso)}</p>
+<details><summary>Fontes nacionais e credenciamento do advogado</summary>${d.fontes_externas.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details></div>`;
+}catch(e){consultaDocOut.innerHTML='';alert(e.message)}}
 async function buscarCep(){let cep=document.getElementById('f_cep').value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
 try{let r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');let d=await r.json();if(d.erro)throw Error('CEP não encontrado');
 document.getElementById('f_endereco').value=[d.logradouro,d.bairro,d.localidade+'/'+d.uf].filter(Boolean).join(', ')}catch(e){alert(e.message)}}
