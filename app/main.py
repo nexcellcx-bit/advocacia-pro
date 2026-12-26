@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.2.1"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.2.2"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -669,7 +669,7 @@ def _datajud_processo(sigla,numero):
   "orgao_julgador":(x.get("orgaoJulgador") or {}).get("nome",""),"grau":x.get("grau",""),
   "data_ajuizamento":x.get("dataAjuizamento",""),"ultima_atualizacao":x.get("@timestamp",""),
   "movimentos":[{"nome":m.get("nome",""),"data":m.get("dataHora","")} for m in movs]}
-def consulta_externa(doc,nome,djen_cliente=None):
+def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
  """Consulta real nas fontes oficiais publicas. Nunca inventa: cada fonte volta com status/erro."""
  fontes=[];processos={};preench={};pubs_total=0;mandados_pub=[]
  nome_busca=(nome or "").strip()
@@ -716,20 +716,20 @@ def consulta_externa(doc,nome,djen_cliente=None):
  if lista:
   def enriquece(pr):
    try:
-    r=_datajud_processo(pr["tribunal"],pr["numero_cnj"])
-    if r:pr.update(r)
-    return True
+    r=(datajud_cliente or {}).get(pr["numero_cnj"]) or _datajud_processo(pr["tribunal"],pr["numero_cnj"])
+    if r:pr.update({k:v for k,v in r.items() if k in ("encontrado_datajud","classe_datajud","assuntos","orgao_julgador","grau","data_ajuizamento","ultima_atualizacao","movimentos")})
+    return bool(r)
    except Exception:return False
   with ThreadPoolExecutor(max_workers=6) as ex:oks=list(ex.map(enriquece,lista))
   fontes.append({"fonte":"DataJud/CNJ — capa e movimentações (1ª e 2ª instância, TJ/TRF/TRT/STJ)",
-   "status":f"✅ consultado em {sum(oks)}/{len(lista)} processo(s)" if any(oks) else "⚠️ não respondeu agora (timeout/bloqueio) — processos do DJEN acima continuam válidos"})
+   "status":f"✅ consultado{' pelo aparelho do advogado' if datajud_cliente else ''} em {sum(oks)}/{len(lista)} processo(s)" if any(oks) else "⚠️ não respondeu agora (timeout/bloqueio) — processos do DJEN acima continuam válidos"})
  else:
   fontes.append({"fonte":"DataJud/CNJ — capa e movimentações","status":"aguardando número de processo (o DataJud não busca por CPF/CNPJ nem por nome — só pelo número CNJ)"})
  fontes.append({"fonte":"STF","status":"sem índice público no DataJud/DJEN — consulta própria no portal do STF"})
  return {"nome_buscado":nome_busca,"fontes":fontes,"processos":sorted(processos.values(),key=lambda x:x["ultima_publicacao"],reverse=True),
   "publicacoes_total":pubs_total,"mandados_publicacoes":mandados_pub,"preenchimento":preench,
   "aviso":"Consulta externa oficial: DJEN/CNJ descobre os processos pelo nome da parte e o DataJud/CNJ traz capa/movimentações pelo número. O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais) — por isso o nome completo é necessário. Resultado é das publicações dos últimos 2 anos; ausência de publicação não prova que não existe processo."}
-class ConsultaDocIn(BaseModel):documento:str;nome:str="";djen:dict|None=None
+class ConsultaDocIn(BaseModel):documento:str;nome:str="";djen:dict|None=None;datajud:dict|None=None
 def _doc_valido(d):
  if len(d)==11:
   if len(set(d))==1:return False
@@ -760,7 +760,7 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   def digits(v):return re.sub(r"\D","",str(v or ""))
   cliente=next((x for x in rows if x["module"]=="clientes" and digits(x.get("documento"))==doc),None)
   nome=(cliente or {}).get("nome","") or (b.nome or "").strip()
-  externo=consulta_externa(doc,nome,b.djen)
+  externo=consulta_externa(doc,nome,b.djen,b.datajud)
   def ligado(x):
    return (cliente and str(x.get("cliente_id") or "")==str(cliente["id"])) or (nome and x.get("cliente")==nome) or digits(x.get("documento"))==doc or digits(x.get("cpf"))==doc or digits(x.get("cnpj"))==doc
   procs=[x for x in rows if x["module"]=="processos" and ligado(x)]

@@ -293,7 +293,23 @@ if(nome.trim().length>=5)q.set('nomeParte',nome.trim());else{let dg=doc.replace(
 let ctl=new AbortController();setTimeout(()=>ctl.abort(),25000);
 let rd=await fetch('https://comunicaapi.pje.jus.br/api/v1/comunicacao?'+q,{signal:ctl.signal,headers:{Accept:'application/json'}});
 if(rd.ok)djen=await rd.json()}catch(e){}
-let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen});
+let datajud=null;
+if(djen&&djen.items&&djen.items.length){datajud={};
+let nums=[...new Map(djen.items.map(it=>[String(it.numero_processo||'').replace(/\D/g,''),it.siglaTribunal])).entries()].filter(([n])=>n.length==20).slice(0,12);
+await Promise.all(nums.map(async([num,sigla])=>{try{
+let ctl2=new AbortController();setTimeout(()=>ctl2.abort(),20000);
+let rj=await fetch('https://api-publica.datajud.cnj.jus.br/api_publica_'+String(sigla||'').toLowerCase().replace(/[^a-z0-9]/g,'')+'/_search',
+{method:'POST',signal:ctl2.signal,headers:{'Content-Type':'application/json',Authorization:'APIKey TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=='},
+body:JSON.stringify({size:1,query:{match:{numeroProcesso:num}}})});
+if(!rj.ok)return;let dj=await rj.json();let hit=((dj.hits||{}).hits||[])[0];
+if(!hit){datajud[num]={encontrado_datajud:false};return}
+let x=hit._source||{};
+datajud[num]={encontrado_datajud:true,classe_datajud:(x.classe||{}).nome||'',orgao_julgador:(x.orgaoJulgador||{}).nome||'',
+grau:x.grau||'',data_ajuizamento:x.dataAjuizamento||'',ultima_atualizacao:x['@timestamp']||'',
+assuntos:(x.assuntos||[]).slice(0,4).map(a=>a.nome||''),
+movimentos:(x.movimentos||[]).slice().sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora))).slice(0,5).map(m=>({nome:m.nome||'',data:m.dataHora||''}))};
+}catch(e){}}))}
+let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});
 Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v)el.value=v});
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
