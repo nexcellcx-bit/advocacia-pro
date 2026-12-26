@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.2.2"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.3.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -113,10 +113,32 @@ def test_consulta_cpf():
  try:d=c.post("/api/clientes/consultar-documento",json={"documento":"12345678909","nome":"Cliente Consulta"},headers=h)
  finally:M._http_json=orig
  assert d.status_code==200,d.text
- j=d.json();assert j["encontrado"] and j["preenchimento"]["nome"]=="Cliente Consulta"
+ j=d.json();assert j["encontrado"] and j["preenchimento"]["whatsapp"]=="(99) 98888-7777"  # nome digitado não volta p/ sobrescrever
  assert j["resumo"]["processos_abertos"]==1 and j["resumo"]["mandados_registrados"]==1 and j["resumo"]["pendencias_financeiras"]==1
  assert j["pasta_consulta"]["id"] and "DJEN" in j["aviso"]
  assert j["externo"]["processos"][0]["tribunal"]=="TJPA" and j["externo"]["processos"][0]["movimentos"][0]["nome"]=="Juntada"
  assert j["resumo"]["mandados_publicacoes"]==1 and any("DJEN" in f["fonte"] and "✅" in f["status"] for f in j["externo"]["fontes"])
  assert c.post("/api/clientes/consultar-documento",json={"documento":"11111111111"},headers=h).status_code==400
  page=c.get("/").text;assert "Consultar CPF/CNPJ" in page and "Consulta nacional CNJ" in page
+
+def test_consulta_cpf_preenche_nome_djen():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ item=lambda num:{"numero_processo":num,"numeroprocessocommascara":num,"siglaTribunal":"TJMA","nomeClasse":"Ação Penal","data_disponibilizacao":"2026-12-01","tipoComunicacao":"Intimação","texto":"intime-se","destinatarios":[{"nome":"MARIA DAS DORES SILVA","polo":"P"}],"destinatariosadvogados":[{"nome":"ADVOGADO EXEMPLO"}]}
+ djen={"count":2,"items":[item("00000030020248100001"),item("00000040020248100001")]}
+ d=c.post("/api/clientes/consultar-documento",json={"documento":"52998224725","nome":"","djen":djen,"datajud":{}},headers=h)
+ assert d.status_code==200,d.text
+ j=d.json();assert j["preenchimento"]["nome"]=="Maria das Dores Silva",j["preenchimento"]
+ assert "2 processo(s)" in j["preenchimento"]["observacao"]
+ assert j["pasta_consulta"]["nome_extraido_djen"]=="Maria das Dores Silva"
+ assert len(j["pasta_consulta"]["detalhe_processos_externos"])==2
+ # nome digitado nunca é sobrescrito
+ d2=c.post("/api/clientes/consultar-documento",json={"documento":"52998224725","nome":"Nome Digitado","djen":djen,"datajud":{}},headers=h).json()
+ assert "nome" not in d2["preenchimento"]
+ page=c.get("/").text;assert "Cadastro preenchido parcialmente" in page and "nada do que você digitou foi apagado" in page
+
+
+def test_processos_formulario():
+ page=c.get("/").text
+ for txt in ["＋ Adicionar processo","Pesquisar número CNJ","Importar da consulta CPF/CNPJ","Número CNJ","Parte contrária","Advogado responsável","Data de distribuição","Valor da causa","mascaraCnj"]:
+  assert txt in page,txt

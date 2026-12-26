@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.2.2"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.3.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -669,9 +669,28 @@ def _datajud_processo(sigla,numero):
   "orgao_julgador":(x.get("orgaoJulgador") or {}).get("nome",""),"grau":x.get("grau",""),
   "data_ajuizamento":x.get("dataAjuizamento",""),"ultima_atualizacao":x.get("@timestamp",""),
   "movimentos":[{"nome":m.get("nome",""),"data":m.get("dataHora","")} for m in movs]}
+
+def _nome_djen(it):
+ """Nome da parte destinatária da publicação DJEN (nunca o advogado)."""
+ cands=[]
+ for chave in ("destinatarios","destinatário","partes","envolvidos"):
+  v=it.get(chave)
+  if isinstance(v,list):
+   for d in v:
+    if isinstance(d,dict):
+     n=str(d.get("nome") or d.get("nomeParte") or d.get("nome_parte") or "").strip()
+     if n:cands.append(n)
+    elif isinstance(d,str) and d.strip():cands.append(d.strip())
+ for chave in ("nomeParte","nome_parte","destinatario","parte"):
+  v=it.get(chave)
+  if isinstance(v,str) and v.strip():cands.append(v.strip())
+ return cands
+def _nome_bonito(n):
+ peq={"de","da","do","das","dos","e"}
+ return " ".join(w.lower() if w.lower() in peq and i else w.capitalize() for i,w in enumerate(re.sub(r"\s+"," ",str(n)).strip().split()))
 def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
  """Consulta real nas fontes oficiais publicas. Nunca inventa: cada fonte volta com status/erro."""
- fontes=[];processos={};preench={};pubs_total=0;mandados_pub=[]
+ fontes=[];processos={};preench={};pubs_total=0;mandados_pub=[];nomes_djen=defaultdict(int)
  nome_busca=(nome or "").strip()
  if len(doc)==14:
   try:
@@ -698,6 +717,9 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
   for it in items:
    num=re.sub(r"\D","",str(it.get("numero_processo") or ""))
    if not num:continue
+   for _n in _nome_djen(it):
+    _limpo=re.sub(r"\s+"," ",_n).strip(" .,-")
+    if len(_limpo)>=5 and not re.search(r"\b(OAB|ADVOGAD|MINISTÉRIO PÚBLICO|MINISTERIO PUBLICO)\b",_limpo,re.I):nomes_djen[_limpo.upper()]+=1
    pr=processos.setdefault(num,{"numero_cnj":num,"numero_formatado":it.get("numeroprocessocommascara") or num,
     "tribunal":it.get("siglaTribunal",""),"classe":it.get("nomeClasse",""),"publicacoes":0,"ultima_publicacao":"","tipos":[]})
    pr["publicacoes"]+=1
@@ -711,6 +733,14 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
    "status":f"✅ consultado por {'nome da parte' if 'nomeParte' in params else 'documento no texto'}{' pelo aparelho do advogado' if djen_cliente else ''}: {pubs_total} publicação(ões), {len(processos)} processo(s) nos últimos 2 anos"})
  except Exception as ex:
   fontes.append({"fonte":"DJEN/CNJ — publicações nacionais","status":"⚠️ não respondeu agora: "+_erro_fonte(ex)})
+ nome_extraido="";candidatos_nome=[]
+ if nomes_djen:
+  ordenados=sorted(nomes_djen.items(),key=lambda x:(-x[1],x[0]))
+  candidatos_nome=[{"nome":_nome_bonito(n),"publicacoes":q} for n,q in ordenados[:5]]
+  # só preenche se um nome domina (ou é o único); empate não chuta pessoa errada
+  if len(ordenados)==1 or ordenados[0][1]>ordenados[1][1]:nome_extraido=_nome_bonito(ordenados[0][0])
+  if nome_extraido and not nome_busca:
+   nome_busca=nome_extraido;preench.setdefault("nome",nome_extraido)
  # DataJud: capa e movimentacoes de cada processo encontrado
  lista=list(processos.values())[:12]
  if lista:
@@ -726,7 +756,7 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
  else:
   fontes.append({"fonte":"DataJud/CNJ — capa e movimentações","status":"aguardando número de processo (o DataJud não busca por CPF/CNPJ nem por nome — só pelo número CNJ)"})
  fontes.append({"fonte":"STF","status":"sem índice público no DataJud/DJEN — consulta própria no portal do STF"})
- return {"nome_buscado":nome_busca,"fontes":fontes,"processos":sorted(processos.values(),key=lambda x:x["ultima_publicacao"],reverse=True),
+ return {"nome_buscado":nome_busca,"nome_extraido":nome_extraido if 'nome_extraido' in locals() else "","candidatos_nome":candidatos_nome if 'candidatos_nome' in locals() else [],"fontes":fontes,"processos":sorted(processos.values(),key=lambda x:x["ultima_publicacao"],reverse=True),
   "publicacoes_total":pubs_total,"mandados_publicacoes":mandados_pub,"preenchimento":preench,
   "aviso":"Consulta externa oficial: DJEN/CNJ descobre os processos pelo nome da parte e o DataJud/CNJ traz capa/movimentações pelo número. O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais) — por isso o nome completo é necessário. Resultado é das publicações dos últimos 2 anos; ausência de publicação não prova que não existe processo."}
 class ConsultaDocIn(BaseModel):documento:str;nome:str="";djen:dict|None=None;datajud:dict|None=None
@@ -780,7 +810,9 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   pasta={"documento":doc,"tipo":"Pessoa jurídica" if len(doc)==14 else "Pessoa física","cliente_id":(cliente or {}).get("id"),
    "cliente_nome":nome,"resumo":resumo,"processos":[x.get("numero_cnj") for x in procs],
    "consultado_em":now().isoformat(),"origem":"consulta externa oficial DJEN/DataJud/CNJ + registros do escritório",
-   "processos_externos":[x["numero_cnj"] for x in externo["processos"]],"publicacoes_total":externo["publicacoes_total"]}
+   "processos_externos":[x["numero_cnj"] for x in externo["processos"]],"publicacoes_total":externo["publicacoes_total"],
+   "nome_extraido_djen":externo.get("nome_extraido",""),"candidatos_nome":externo.get("candidatos_nome",[]),
+   "detalhe_processos_externos":[{"numero":x.get("numero_formatado") or x["numero_cnj"],"tribunal":x.get("tribunal",""),"classe":x.get("classe_datajud") or x.get("classe",""),"ultima_publicacao":x.get("ultima_publicacao","")} for x in externo["processos"]]}
   reg=Record(tenant_id=tid,module="consultas",data=json.dumps(pasta,ensure_ascii=False));s.add(reg)
   audit(s,p,"consulta_cpf_cnpj",doc[-4:]);s.commit();pasta["id"]=reg.id
   preenchimento={}
@@ -790,6 +822,13 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
    preenchimento={"documento":b.documento,"tipo":pasta["tipo"]}
   for k,v in externo["preenchimento"].items():
    if v and not preenchimento.get(k):preenchimento[k]=v
+  if (b.nome or "").strip():preenchimento.pop("nome",None)  # nunca sobrescreve o nome digitado
+  elif externo.get("nome_extraido") and not preenchimento.get("nome"):preenchimento["nome"]=externo["nome_extraido"]
+  if externo["processos"] and not preenchimento.get("observacao"):
+   linhas=[f"Consulta CNJ/DJEN em {now().date().isoformat()}: {len(externo['processos'])} processo(s), {externo['publicacoes_total']} publicação(ões) nos últimos 2 anos."]
+   linhas+=[f"• {x.get('numero_formatado') or x['numero_cnj']} — {x.get('tribunal','')} {x.get('classe_datajud') or x.get('classe','')} (última publicação {x.get('ultima_publicacao') or '-'})" for x in externo["processos"][:8]]
+   if externo["mandados_publicacoes"]:linhas.append("⚠️ Publicação com mandado de prisão — conferir.")
+   preenchimento["observacao"]="\n".join(linhas)
   for v in [procs,mandados]+list(rel.values())+list(pendencias.values()):
    for x in v:x.pop("portal_token",None);x.pop("conteudo_b64",None);x.pop("foto",None)
   resumo["processos_externos"]=len(externo["processos"]);resumo["publicacoes_externas"]=externo["publicacoes_total"]

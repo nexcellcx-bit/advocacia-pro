@@ -71,7 +71,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <script>
 let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
 const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
-const CAMPOS={processos:['numero_cnj','cliente','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status'],
+const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
 clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','processo','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
@@ -86,7 +86,10 @@ if(/whats|telefone|celular|fone/.test(id+' '+ph))e.target.value=mascaraTel(e.tar
 if(id=='f_documento'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
 e.target.value=d.length<=11?d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')
 :d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2')}
+if(id=='f_numero_cnj')e.target.value=mascaraCnj(e.target.value);
 if(id=='f_cep'){let d=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=d.length>5?d.slice(0,5)+'-'+d.slice(5):d}});
+const mascaraCnj=v=>{let d=String(v||'').replace(/\D/g,'').slice(0,20);
+return d.replace(/(\d{7})(\d)/,'$1-$2').replace(/(\d{2})\.(\d{4})(\d)/,'$1.$2.$3').replace(/\.(\d)(\d{2})(\d)/,'.$1.$2.$3')};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
 const dbr=s=>{if(!s)return'';let p=String(s).slice(0,10).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:s};
@@ -149,6 +152,40 @@ conteudo.innerHTML=`<div class="card"><h3>📚 Biblioteca de modelos</h3><p clas
 <select id="modCli"><option value="">Sem cliente</option>${cli.items.map(x=>`<option value="${x.id}">${esc(x.nome||'')}</option>`).join('')}</select>
 <button class="gold" onclick="preencherModelo()">Preencher modelo</button> <button onclick="baixarModelo()">⬇ Baixar texto</button><pre id="modOut"></pre></div>`;return}
 let d=await api('/api/registros/'+m);cache[m]=d.items;
+
+if(m=='processos'){let cli=await api('/api/registros/clientes');let adv=await api('/api/registros/advogados');cache.clientes=cli.items;
+let sel=(id,label,opts)=>`<label style="display:block;margin:8px 0"><b>${label}</b><select id="f_${id}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
+conteudo.innerHTML=`<div class="card"><h3>⚖️ Processos</h3>
+<button class="gold" onclick="document.getElementById('formProc').classList.toggle('hidden')">＋ Adicionar processo</button>
+<input id="buscaProc" placeholder="Pesquisar número CNJ, cliente, parte contrária ou tribunal" oninput="filtrarProcessos()">
+<div class="grid"><select id="filtroStatus" onchange="filtrarProcessos()"><option value="">Todos os status</option>${['em andamento','ativo','suspenso','encerrado','arquivado'].map(x=>`<option>${x}</option>`).join('')}</select>
+<select id="filtroArea" onchange="filtrarProcessos()"><option value="">Todas as áreas</option>${['Civil','Penal','Trabalhista','Previdenciário','Família','Tributário','Empresarial','Consumidor','Administrativo','Execução penal','Outra'].map(x=>`<option>${x}</option>`).join('')}</select></div>
+<div id="formProc" class="hidden">
+<h4>⚖️ Dados do processo</h4>
+<div class="grid"><div>${campoCli('numero_cnj','Número CNJ *','0000000-00.0000.0.00.0000')}</div>
+<div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" onclick="importarConsulta()" style="width:100%">📥 Importar da consulta CPF/CNPJ</button></label></div></div>
+<div id="importaOut"></div>
+<div class="grid"><label style="display:block;margin:8px 0"><b>Cliente *</b><select id="f_cliente" onchange="document.getElementById('f_cliente_id').value=this.selectedOptions[0].dataset.id||''"><option value="">Selecione o cliente cadastrado</option>${cli.items.map(x=>`<option data-id="${x.id}">${esc(x.nome||'')}</option>`).join('')}</select></label>
+${campoCli('parte_contraria','Parte contrária','Nome da outra parte')}</div>
+<input id="f_cliente_id" type="hidden">
+<div class="grid"><label style="display:block;margin:8px 0"><b>Advogado responsável</b><select id="f_advogado_responsavel"><option value="">Selecione o advogado</option>${adv.items.map(x=>`<option>${esc(x.nome||'')}${x.oab?' — OAB '+esc(x.oab):''}</option>`).join('')}</select></label>
+${sel('instancia','Instância',['1ª instância','2ª instância','Tribunal Superior','STF'])}</div>
+<h4>🏛️ Tribunal e vara</h4>
+<div class="grid">${campoCli('tribunal','Tribunal','Ex.: TJMA, TRT16, TRF1, STJ')}${campoCli('comarca','Comarca','Ex.: Caxias/MA')}</div>
+${campoCli('vara','Vara / Órgão julgador','Ex.: 1ª Vara Cível')}
+<h4>📂 Classificação</h4>
+<div class="grid">${sel('area','Área jurídica',['Civil','Penal','Trabalhista','Previdenciário','Família','Tributário','Empresarial','Consumidor','Administrativo','Execução penal','Outra'])}
+${campoCli('classe','Classe processual','Ex.: Procedimento Comum Cível')}</div>
+${campoCli('assunto','Assunto','Assunto principal do processo')}
+<div class="grid">${campoCli('valor_causa','Valor da causa (R$)','Ex.: 50.000,00')}${campoCli('data_distribuicao','Data de distribuição','','date')}</div>
+<div class="grid">${sel('fase','Fase processual',['Conhecimento','Instrução','Sentença','Recurso','Cumprimento de sentença','Execução','Arquivado'])}
+${sel('status','Status',['em andamento','ativo','suspenso','encerrado','arquivado'])}</div>
+<label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações do processo"></textarea></label>
+<button class="gold" onclick="criar()">💾 Salvar processo</button> <span id="editInfo" class="mut"></span></div></div>
+<div id="listaProc">${d.items.map(x=>`<div class="card procCard" data-busca="${esc(((x.numero_cnj||'')+' '+(x.cliente||'')+' '+(x.parte_contraria||'')+' '+(x.tribunal||'')).toLowerCase())}" data-status="${esc(x.status||'')}" data-area="${esc(x.area||'')}">
+<b>⚖️ ${esc(x.numero_cnj||'Processo #'+x.id)}</b><br><span class="mut">${esc(x.cliente||'')} · ${esc(x.area||'')} · ${esc(x.fase||'')} · <b>${esc(x.status||'em andamento')}</b><br>${esc(x.tribunal||'')} ${esc(x.comarca||'')} ${esc(x.vara||'')}</span>
+<br><button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button>
+<details style="display:inline-block"><summary>⋯ Mais ações</summary><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></details></div>`).join('')||'<div class="card">Nenhum processo cadastrado. Toque em ＋ Adicionar processo.</div>'}</div>`;return}
 if(m=='clientes'){let procs=await api('/api/registros/processos');let fins=await api('/api/registros/financeiro');
 conteudo.innerHTML=`<div class="card"><h3>👥 Clientes</h3><button class="gold" onclick="document.getElementById('formCli').classList.toggle('hidden')">＋ Adicionar cliente</button>
 <input id="buscaCli" placeholder="Pesquisar nome, CPF/CNPJ ou processo" oninput="filtrarClientes()">
@@ -181,8 +218,12 @@ if(mod=='clientes'){if(!data.nome.trim())return alert('Informe o nome completo /
 if(!docValido(data.documento))return alert('CPF/CNPJ inválido. Confira os números.');
 if(data.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email))return alert('E-mail inválido.');
 data.telefone=mascaraTel(data.telefone);data.whatsapp=mascaraTel(data.whatsapp)}
+if(mod=='processos'){if(!data.cliente)return alert('Selecione o cliente do processo.');
+let dg=data.numero_cnj.replace(/\D/g,'');if(dg&&dg.length!=20)return alert('Número CNJ incompleto: são 20 números (0000000-00.0000.0.00.0000).');
+data.numero_cnj=mascaraCnj(data.numero_cnj)}
 try{if(editId)await api(`/api/registros/${mod}/${editId}`,'PATCH',{data});else await api('/api/registros/'+mod,'POST',{data});abrir(mod)}catch(e){alert(e.message)}}
 function editar(id){let x=(cache[mod]||[]).find(i=>i.id==id);if(!x)return;editId=id;CAMPOS[mod].forEach(c=>{let el=document.getElementById('f_'+c);if(el)el.value=x[c]||''});
+['formProc','formCli'].forEach(i=>{let f=document.getElementById(i);if(f)f.classList.remove('hidden')});
 editInfo.textContent='Editando registro #'+id+' — toque em Adicionar para salvar.';window.scrollTo(0,0)}
 async function excluir(id){if(!confirm('Excluir este registro?'))return;await api(`/api/registros/${mod}/${id}`,'DELETE');abrir(mod)}
 async function soltar(ev,etapa){let id=ev.dataTransfer.getData('text');await api(`/api/registros/atendimentos/${id}`,'PATCH',{data:{etapa}});abrir('atendimentos')}
@@ -245,6 +286,19 @@ async function verAuditoria(){let d=await api('/api/auditoria');auditOut.innerHT
 async function calc4(tipo){let d=await api('/api/calculadora','POST',{tipo,salario:num(cxSal.value),dias:num(cxDias.value),meses:num(cxMeses.value),percentual:num(cxPct.value),valor:num(cxValor.value),indice:num(cxIndice.value),horas:num(cxHoras.value)});
 cxOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)+'\n'+d.aviso}
 
+
+function filtrarProcessos(){let q=(document.getElementById('buscaProc').value||'').toLowerCase(),st=filtroStatus.value,ar=filtroArea.value;
+document.querySelectorAll('.procCard').forEach(c=>c.style.display=(!q||c.dataset.busca.includes(q))&&(!st||c.dataset.status==st)&&(!ar||c.dataset.area==ar)?'':'none')}
+async function importarConsulta(){try{let d=await api('/api/registros/consultas');let ult=d.items[d.items.length-1];
+let lista=(ult&&ult.detalhe_processos_externos)||[];
+if(!lista.length)return importaOut.innerHTML='<p class="mut">Nenhuma consulta CPF/CNPJ com processos ainda. Consulte em Clientes → ＋ Adicionar cliente → Consultar CPF/CNPJ.</p>';
+importaOut.innerHTML='<div class="card"><b>📁 Processos da última consulta'+(ult.nome_extraido_djen?' — '+esc(ult.nome_extraido_djen):'')+'</b>'+
+lista.map((pr,i)=>'<p>⚖️ <b>'+esc(pr.numero)+'</b> · '+esc(pr.tribunal||'')+' · '+esc(pr.classe||'')+' <button class="sm gold" onclick="usarImportado('+i+')">Usar neste cadastro</button></p>').join('')+'</div>';
+window._importados=lista;window._importaNome=ult.nome_extraido_djen||''}catch(e){alert(e.message)}}
+function usarImportado(i){let pr=window._importados[i];let por={numero_cnj:pr.numero,tribunal:pr.tribunal,classe:pr.classe,
+observacao:'Importado da consulta CNJ/DJEN. Última publicação: '+(pr.ultima_publicacao||'-')};
+Object.entries(por).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim())el.value=k=='numero_cnj'?mascaraCnj(v):v});
+importaOut.innerHTML='<p style="color:#146c2e"><b>✅ Processo importado para o formulário.</b> Selecione o cliente e confira antes de salvar — nada do que você digitou foi apagado.</p>'}
 function campoCli(id,label,ph='',tipo='text'){return `<label style="display:block;margin:8px 0"><b>${label}</b><input id="f_${id}" type="${tipo}" placeholder="${ph}"></label>`}
 function formCliente(){return `
 <h4>👤 Dados pessoais / da empresa</h4>
@@ -252,7 +306,7 @@ function formCliente(){return `
 ${campoCli('nome','Nome completo / Razão social *','Ex.: Maria da Silva ou Empresa LTDA')}
 <div class="grid"><div>${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" class="gold" onclick="consultarDocumento()" style="width:100%">🔎 Consultar CPF/CNPJ</button></label></div></div>
 <div id="consultaDocOut"></div>
-<p class="mut">🌐 <b>Consultar</b> busca de verdade nas fontes oficiais: <b>DJEN/CNJ</b> (publicações de TJ, TRF, TRT, STJ e demais tribunais) pelo <b>nome completo</b> e <b>DataJud/CNJ</b> (capa e movimentações) pelo número do processo. O CNJ não permite buscar por CPF/CNPJ — preencha o nome completo acima. CNPJ preenche a razão social pela Receita e já busca. Tudo fica na pasta de consulta.</p>
+<p class="mut">🌐 <b>Consultar</b> busca de verdade nas fontes oficiais: <b>DJEN/CNJ</b> (publicações de TJ, TRF, TRT, STJ e demais tribunais) pelo <b>nome completo</b> e <b>DataJud/CNJ</b> (capa e movimentações) pelo número do processo. O CNJ não permite buscar por CPF/CNPJ — se o nome estiver vazio, ele é extraído do destinatário das publicações e o cadastro é preenchido parcialmente, sem apagar nada do que você digitou. CNPJ preenche a razão social pela Receita e já busca. Tudo fica na pasta de consulta.</p>
 <div class="grid">${campoCli('rg','RG / Inscrição estadual','Documento complementar')}${campoCli('nascimento','Data de nascimento / Fundação','','date')}</div>
 <div class="grid">${campoCli('estado_civil','Estado civil','Solteiro(a), casado(a)...')}${campoCli('profissao','Profissão / Ramo de atividade','Ex.: Professora / Comércio')}</div>
 ${campoCli('nacionalidade','Nacionalidade','Brasileira')}
@@ -310,10 +364,12 @@ assuntos:(x.assuntos||[]).slice(0,4).map(a=>a.nome||''),
 movimentos:(x.movimentos||[]).slice().sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora))).slice(0,5).map(m=>({nome:m.nome||'',data:m.dataHora||''}))};
 }catch(e){}}))}
 let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});
-Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v)el.value=v});
+let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
+let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
 <p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
+${preenchidos.length?'<p style="color:#146c2e"><b>✅ Cadastro preenchido parcialmente:</b> '+preenchidos.map(k=>esc(rotulo[k]||k)).join(', ')+'. Confira e complete o restante — nada do que você digitou foi apagado.</p>':''}
 ${x.mandados_publicacoes.length?'<p style="color:#b00020"><b>⚠️ Publicação com mandado de prisão:</b> '+x.mandados_publicacoes.map(m=>esc(m.numero_cnj)+' ('+esc(m.tribunal)+' '+esc(m.data)+')').join('; ')+'</p>':'<p>Nenhuma publicação de mandado de prisão encontrada no período.</p>'}
 ${x.processos.map(pr=>'<p>⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(pr.ultima_publicacao||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?'<br>DataJud: '+pr.movimentos.map(m=>esc((m.data||'').slice(0,10))+' '+esc(m.nome)).join(' · '):'')+'</span></p>').join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
 <details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
