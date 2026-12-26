@@ -252,7 +252,7 @@ function formCliente(){return `
 ${campoCli('nome','Nome completo / Razão social *','Ex.: Maria da Silva ou Empresa LTDA')}
 <div class="grid"><div>${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" class="gold" onclick="consultarDocumento()" style="width:100%">🔎 Consultar CPF/CNPJ</button></label></div></div>
 <div id="consultaDocOut"></div>
-<p class="mut">Consultar busca os registros do escritório (processos, pendências e mandado registrado), preenche o cadastro e guarda na pasta de consulta. Busca nacional em tribunais depende do credenciamento oficial do advogado (token/certificado).</p>
+<p class="mut">🌐 <b>Consultar</b> busca de verdade nas fontes oficiais: <b>DJEN/CNJ</b> (publicações de TJ, TRF, TRT, STJ e demais tribunais) pelo <b>nome completo</b> e <b>DataJud/CNJ</b> (capa e movimentações) pelo número do processo. O CNJ não permite buscar por CPF/CNPJ — preencha o nome completo acima. CNPJ preenche a razão social pela Receita e já busca. Tudo fica na pasta de consulta.</p>
 <div class="grid">${campoCli('rg','RG / Inscrição estadual','Documento complementar')}${campoCli('nascimento','Data de nascimento / Fundação','','date')}</div>
 <div class="grid">${campoCli('estado_civil','Estado civil','Solteiro(a), casado(a)...')}${campoCli('profissao','Profissão / Ramo de atividade','Ex.: Professora / Comércio')}</div>
 ${campoCli('nacionalidade','Nacionalidade','Brasileira')}
@@ -283,18 +283,20 @@ return false}
 function filtrarClientes(){let q=buscaCli.value.toLowerCase();document.querySelectorAll('.cliCard').forEach(c=>c.style.display=c.dataset.busca.includes(q)?'':'none')}
 
 async function consultarDocumento(){let doc=document.getElementById('f_documento').value;
+let nome=(document.getElementById('f_nome')||{}).value||'';
 if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
-consultaDocOut.innerHTML='<p class="mut">Consultando…</p>';
-try{let d=await api('/api/clientes/consultar-documento','POST',{documento:doc});
+consultaDocOut.innerHTML='<p class="mut">🌐 Consultando DJEN/CNJ e DataJud nos tribunais… pode levar alguns segundos.</p>';
+try{let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome});
 Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v)el.value=v});
-let r=d.resumo;
-consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>📁 Pasta de consulta — ${esc(doc)}</h4>
-<p>${d.encontrado?'✅ Cliente encontrado: cadastro preenchido automaticamente.':'Cliente ainda não cadastrado neste escritório.'}</p>
-<p><b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.mandados_registrados}</b> mandado(s) registrado(s) internamente · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s) · <b>${r.execucoes_penais}</b> execução(ões) penal(is)</p>
-${d.processos.map(x=>'<p>⚖️ '+esc(x.numero_cnj||'')+' — '+esc(x.status||'em andamento')+'</p>').join('')}
-${d.mandados_registrados.length?'<p style="color:#b00020"><b>⚠️ Mandado registrado:</b> confira na pasta do processo.</p>':'<p>Nenhum mandado registrado nos dados internos.</p>'}
+let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
+consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
+<p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
+${x.mandados_publicacoes.length?'<p style="color:#b00020"><b>⚠️ Publicação com mandado de prisão:</b> '+x.mandados_publicacoes.map(m=>esc(m.numero_cnj)+' ('+esc(m.tribunal)+' '+esc(m.data)+')').join('; ')+'</p>':'<p>Nenhuma publicação de mandado de prisão encontrada no período.</p>'}
+${x.processos.map(pr=>'<p>⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(pr.ultima_publicacao||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?'<br>DataJud: '+pr.movimentos.map(m=>esc((m.data||'').slice(0,10))+' '+esc(m.nome)).join(' · '):'')+'</span></p>').join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
+<details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
 <p class="mut">${esc(d.aviso)}</p>
-<details><summary>Fontes nacionais e credenciamento do advogado</summary>${d.fontes_externas.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details></div>`;
+<hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado (cadastro preenchido).':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
+</div>`;
 }catch(e){consultaDocOut.innerHTML='';alert(e.message)}}
 async function buscarCep(){let cep=document.getElementById('f_cep').value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
 try{let r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');let d=await r.json();if(d.erro)throw Error('CEP não encontrado');

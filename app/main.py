@@ -2,7 +2,8 @@
 Integrações judiciais/WhatsApp/bancárias só com credenciais oficiais, sem fingir.
 IA jurídica gera rascunho local para revisão do advogado, sem inventar jurisprudência.
 """
-import base64,hashlib,hmac,json,math,os,re,secrets,time
+import base64,hashlib,hmac,json,math,os,re,secrets,time,urllib.request,urllib.parse,urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.1.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.2.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -640,7 +641,93 @@ def cliente_central(cid:int,authorization:str|None=Header(None)):
    "a_receber":sum(float(x.get("valor") or 0) for x in rel["financeiro"] if x.get("tipo")=="receber" and x.get("status")!="pago"),
    "proximos_compromissos":sorted([x for x in rel["agenda"] if str(x.get("data",""))>=date.today().isoformat()],key=lambda x:x.get("data",""))[:8]}}
 
-class ConsultaDocIn(BaseModel):documento:str
+
+# --- Consulta externa oficial: DJEN (nome da parte) + DataJud/CNJ (processo) + Receita (CNPJ) ---
+# O DataJud NAO busca por CPF/CNPJ nem traz partes (Portaria CNJ 160/2020, LGPD) e nao tem indice do STF.
+# Quem descobre processos pelo nome e o DJEN (Diario de Justica Eletronico Nacional, API publica do CNJ).
+DATAJUD_KEY=os.environ.get("DATAJUD_API_KEY","TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw==")
+def _http_json(url,data=None,headers=None,timeout=12):
+ req=urllib.request.Request(url,data=json.dumps(data).encode() if data is not None else None,
+  headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.2",**(headers or {})},
+  method="POST" if data is not None else "GET")
+ with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read().decode("utf-8","replace"))
+def _erro_fonte(e):
+ if isinstance(e,urllib.error.HTTPError):return f"HTTP {e.code}"+(" (fonte bloqueou o servidor — tente de novo ou confira no portal oficial)" if e.code in (401,403,429) else "")
+ return "sem resposta da fonte (timeout/rede)"
+def _datajud_processo(sigla,numero):
+ alias=re.sub(r"[^a-z0-9]","",(sigla or "").lower())
+ if not alias or len(numero)!=20:return None
+ d=_http_json(f"https://api-publica.datajud.cnj.jus.br/api_publica_{alias}/_search",
+  {"size":1,"query":{"match":{"numeroProcesso":numero}}},
+  {"Authorization":"APIKey "+DATAJUD_KEY,"Content-Type":"application/json"},timeout=10)
+ hits=(d.get("hits") or {}).get("hits") or []
+ if not hits:return {"encontrado_datajud":False}
+ x=hits[0].get("_source") or {}
+ movs=sorted(x.get("movimentos") or [],key=lambda m:str(m.get("dataHora","")),reverse=True)[:5]
+ return {"encontrado_datajud":True,"classe_datajud":(x.get("classe") or {}).get("nome",""),
+  "assuntos":[a.get("nome","") for a in (x.get("assuntos") or [])][:4],
+  "orgao_julgador":(x.get("orgaoJulgador") or {}).get("nome",""),"grau":x.get("grau",""),
+  "data_ajuizamento":x.get("dataAjuizamento",""),"ultima_atualizacao":x.get("@timestamp",""),
+  "movimentos":[{"nome":m.get("nome",""),"data":m.get("dataHora","")} for m in movs]}
+def consulta_externa(doc,nome):
+ """Consulta real nas fontes oficiais publicas. Nunca inventa: cada fonte volta com status/erro."""
+ fontes=[];processos={};preench={};pubs_total=0;mandados_pub=[]
+ nome_busca=(nome or "").strip()
+ if len(doc)==14:
+  try:
+   e=_http_json(f"https://brasilapi.com.br/api/cnpj/v1/{doc}",timeout=12)
+   nome_busca=nome_busca or e.get("razao_social","")
+   end=", ".join(str(v) for v in [e.get("logradouro"),e.get("numero"),e.get("bairro"),e.get("municipio"),e.get("uf")] if v)
+   preench={k:v for k,v in {"nome":e.get("razao_social",""),"cep":e.get("cep",""),"endereco":end,
+    "telefone":e.get("ddd_telefone_1",""),"email":e.get("email",""),"profissao":e.get("cnae_fiscal_descricao",""),
+    "nascimento":e.get("data_inicio_atividade","")}.items() if v}
+   fontes.append({"fonte":"Receita Federal (CNPJ)","status":"✅ consultado — cadastro preenchido com os dados oficiais da empresa"})
+  except Exception as ex:
+   fontes.append({"fonte":"Receita Federal (CNPJ)","status":"⚠️ não respondeu agora: "+_erro_fonte(ex)})
+ # DJEN: descoberta nacional por nome da parte (ou pelo documento no texto da publicacao)
+ from datetime import date as _date
+ fim=_date.today();ini=fim-timedelta(days=730)
+ params={"itensPorPagina":100,"pagina":1,"dataDisponibilizacaoInicio":ini.isoformat(),"dataDisponibilizacaoFim":fim.isoformat()}
+ if len(nome_busca)>=5:params["nomeParte"]=nome_busca
+ else:params["texto"]=f"{doc[:3]}.{doc[3:6]}.{doc[6:9]}-{doc[9:]}" if len(doc)==11 else doc
+ try:
+  d=_http_json("https://comunicaapi.pje.jus.br/api/v1/comunicacao?"+urllib.parse.urlencode(params),timeout=18)
+  items=d.get("items") or [];pubs_total=d.get("count",len(items))
+  for it in items:
+   num=re.sub(r"\D","",str(it.get("numero_processo") or ""))
+   if not num:continue
+   pr=processos.setdefault(num,{"numero_cnj":num,"numero_formatado":it.get("numeroprocessocommascara") or num,
+    "tribunal":it.get("siglaTribunal",""),"classe":it.get("nomeClasse",""),"publicacoes":0,"ultima_publicacao":"","tipos":[]})
+   pr["publicacoes"]+=1
+   dt=str(it.get("data_disponibilizacao") or "")[:10]
+   if dt>pr["ultima_publicacao"]:pr["ultima_publicacao"]=dt
+   if it.get("tipoComunicacao") and it["tipoComunicacao"] not in pr["tipos"]:pr["tipos"].append(it["tipoComunicacao"])
+   texto=(it.get("texto") or "").lower()
+   if "mandado de pris" in texto or "prisão preventiva" in texto or "prisao preventiva" in texto:
+    mandados_pub.append({"numero_cnj":num,"tribunal":it.get("siglaTribunal",""),"data":dt})
+  fontes.append({"fonte":"DJEN/CNJ — publicações nacionais (TJ, TRF, TRT, STJ e demais tribunais)",
+   "status":f"✅ consultado por {'nome da parte' if 'nomeParte' in params else 'documento no texto'}: {pubs_total} publicação(ões), {len(processos)} processo(s) nos últimos 2 anos"})
+ except Exception as ex:
+  fontes.append({"fonte":"DJEN/CNJ — publicações nacionais","status":"⚠️ não respondeu agora: "+_erro_fonte(ex)})
+ # DataJud: capa e movimentacoes de cada processo encontrado
+ lista=list(processos.values())[:12]
+ if lista:
+  def enriquece(pr):
+   try:
+    r=_datajud_processo(pr["tribunal"],pr["numero_cnj"])
+    if r:pr.update(r)
+    return True
+   except Exception:return False
+  with ThreadPoolExecutor(max_workers=6) as ex:oks=list(ex.map(enriquece,lista))
+  fontes.append({"fonte":"DataJud/CNJ — capa e movimentações (1ª e 2ª instância, TJ/TRF/TRT/STJ)",
+   "status":f"✅ consultado em {sum(oks)}/{len(lista)} processo(s)" if any(oks) else "⚠️ não respondeu agora (timeout/bloqueio) — processos do DJEN acima continuam válidos"})
+ else:
+  fontes.append({"fonte":"DataJud/CNJ — capa e movimentações","status":"aguardando número de processo (o DataJud não busca por CPF/CNPJ nem por nome — só pelo número CNJ)"})
+ fontes.append({"fonte":"STF","status":"sem índice público no DataJud/DJEN — consulta própria no portal do STF"})
+ return {"nome_buscado":nome_busca,"fontes":fontes,"processos":sorted(processos.values(),key=lambda x:x["ultima_publicacao"],reverse=True),
+  "publicacoes_total":pubs_total,"mandados_publicacoes":mandados_pub,"preenchimento":preench,
+  "aviso":"Consulta externa oficial: DJEN/CNJ descobre os processos pelo nome da parte e o DataJud/CNJ traz capa/movimentações pelo número. O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais) — por isso o nome completo é necessário. Resultado é das publicações dos últimos 2 anos; ausência de publicação não prova que não existe processo."}
+class ConsultaDocIn(BaseModel):documento:str;nome:str=""
 def _doc_valido(d):
  if len(d)==11:
   if len(set(d))==1:return False
@@ -661,9 +748,8 @@ def _doc_valido(d):
  return False
 @app.post("/api/clientes/consultar-documento")
 def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
- """Consulta interna por CPF/CNPJ: preenche cadastro e monta pasta de consulta.
- Busca nacional/tribunais/mandados só com credenciamento oficial do advogado
- (token/certificado) validado — nunca inventa resultado externo."""
+ """Consulta externa oficial (DJEN/CNJ por nome + DataJud por processo + Receita p/ CNPJ)
+ e registros do escritorio como complemento. Nunca inventa resultado."""
  p=auth(authorization);check_module(p,"clientes");tid=tenant(p)
  doc=re.sub(r"\D","",b.documento or "")
  if not _doc_valido(doc):raise HTTPException(400,"CPF/CNPJ inválido. Confira os números antes de consultar.")
@@ -671,7 +757,8 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   rows=[rec(x) for x in s.query(Record).filter_by(tenant_id=tid).all()]
   def digits(v):return re.sub(r"\D","",str(v or ""))
   cliente=next((x for x in rows if x["module"]=="clientes" and digits(x.get("documento"))==doc),None)
-  nome=(cliente or {}).get("nome","")
+  nome=(cliente or {}).get("nome","") or (b.nome or "").strip()
+  externo=consulta_externa(doc,nome)
   def ligado(x):
    return (cliente and str(x.get("cliente_id") or "")==str(cliente["id"])) or (nome and x.get("cliente")==nome) or digits(x.get("documento"))==doc or digits(x.get("cpf"))==doc or digits(x.get("cnpj"))==doc
   procs=[x for x in rows if x["module"]=="processos" and ligado(x)]
@@ -684,17 +771,14 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   pendencias={"financeiro_aberto":[x for x in rel["financeiro"] if x.get("status") not in ("pago","cancelado")],
    "prazos_vencidos":[x for x in rel["agenda"] if str(x.get("data",""))<hoje and x.get("status") not in ("concluído","concluido","cancelado")],
    "execucao_penal":rel["execucao_penal"]}
-  ints={r.name:r for r in s.query(Integration).filter_by(tenant_id=tid).all()}
-  fontes=[]
-  for nome_int in ("DataJud/CNJ — 1ª instância","DataJud/CNJ — 2ª instância","Tribunais de Justiça (TJ)","Tribunais Regionais Federais (TRF)","Tribunais Regionais do Trabalho (TRT)","PJe","eproc","e-SAJ","Projudi","DJEN","Domicílio Judicial Eletrônico","STJ","STF"):
-   r=ints.get(nome_int) or ints.get(nome_int.split(" —")[0].split(" (")[0])
-   fontes.append({"fonte":nome_int,"status":("credencial do advogado cadastrada — aguardando validação oficial" if r and r.credentials_enc else "aguardando credenciamento do advogado (token/certificado)")})
+  fontes=externo["fontes"]
   resumo={"processos_total":len(procs),"processos_abertos":len([x for x in procs if x.get("status") not in ("encerrado","arquivado")]),
    "mandados_registrados":len(mandados),"pendencias_financeiras":len(pendencias["financeiro_aberto"]),
    "prazos_vencidos":len(pendencias["prazos_vencidos"]),"execucoes_penais":len(rel["execucao_penal"])}
   pasta={"documento":doc,"tipo":"Pessoa jurídica" if len(doc)==14 else "Pessoa física","cliente_id":(cliente or {}).get("id"),
    "cliente_nome":nome,"resumo":resumo,"processos":[x.get("numero_cnj") for x in procs],
-   "consultado_em":now().isoformat(),"origem":"registros internos do escritório"}
+   "consultado_em":now().isoformat(),"origem":"consulta externa oficial DJEN/DataJud/CNJ + registros do escritório",
+   "processos_externos":[x["numero_cnj"] for x in externo["processos"]],"publicacoes_total":externo["publicacoes_total"]}
   reg=Record(tenant_id=tid,module="consultas",data=json.dumps(pasta,ensure_ascii=False));s.add(reg)
   audit(s,p,"consulta_cpf_cnpj",doc[-4:]);s.commit();pasta["id"]=reg.id
   preenchimento={}
@@ -702,17 +786,21 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
    preenchimento={k:cliente.get(k,"") for k in ("nome","tipo","documento","rg","nascimento","estado_civil","profissao","nacionalidade","cep","endereco","telefone","whatsapp","email","advogado_responsavel","representante","documentos","observacao")}
   else:
    preenchimento={"documento":b.documento,"tipo":pasta["tipo"]}
+  for k,v in externo["preenchimento"].items():
+   if v and not preenchimento.get(k):preenchimento[k]=v
   for v in [procs,mandados]+list(rel.values())+list(pendencias.values()):
    for x in v:x.pop("portal_token",None);x.pop("conteudo_b64",None);x.pop("foto",None)
-  return {"encontrado":bool(cliente),"preenchimento":preenchimento,"resumo":resumo,"processos":procs,
+  resumo["processos_externos"]=len(externo["processos"]);resumo["publicacoes_externas"]=externo["publicacoes_total"]
+  resumo["mandados_publicacoes"]=len(externo["mandados_publicacoes"])
+  return {"encontrado":bool(cliente),"preenchimento":preenchimento,"resumo":resumo,"processos":procs,"externo":externo,
    "mandados_registrados":mandados,"pendencias":pendencias,"pasta_consulta":pasta,"fontes_externas":fontes,
-   "aviso":"Resultado dos registros internos deste escritório. Consulta nacional em tribunais (processos e mandados em qualquer estado) só funciona após o credenciamento oficial do advogado com token/certificado validado em cada fonte — nenhum resultado externo foi inventado."}
+   "aviso":externo["aviso"]}
 @app.get("/api/relatorio-cores")
 def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
  return {"versao":VERSAO,
- "verde":["consultar CPF/CNPJ preenche cadastro e pasta de consulta interna","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "verde":["consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
  "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
  "vermelho":[]}
 @app.middleware("http")
