@@ -45,10 +45,10 @@ class Chat(Base):
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
-with engine.begin() as c:
- for _col,_typ in (("permissions","TEXT DEFAULT ''"),("mfa_secret_enc","TEXT DEFAULT ''"),("mfa_enabled","INTEGER DEFAULT 0")):
-  try:c.execute(text(f"ALTER TABLE users ADD COLUMN {_col} {_typ}"))
-  except Exception:pass
+for _col,_typ in (("permissions","TEXT DEFAULT ''"),("mfa_secret_enc","TEXT DEFAULT ''"),("mfa_enabled","INTEGER DEFAULT 0")):
+ try:
+  with engine.begin() as c:c.execute(text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {_col} {_typ}" if DB.startswith("postgresql") else f"ALTER TABLE users ADD COLUMN {_col} {_typ}"))
+ except Exception:pass
 with Session() as s:
  _adm=s.query(User).filter_by(username="admin").first();_ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
  if not _adm and _ap:s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(_ap),role="Administrador",tenant_id=0))
