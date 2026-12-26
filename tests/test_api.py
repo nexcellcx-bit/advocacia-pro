@@ -15,7 +15,9 @@ def test_fluxo():
  c.post("/api/registros/agenda",json={"data":{"titulo":"Contestação","tipo":"prazo","data":"2027-01-10"}},headers=h)
  c.post("/api/registros/financeiro",json={"data":{"descricao":"Honorários","cliente":"João","tipo":"receber","valor":1000,"status":"aberto"}},headers=h)
  d=c.get("/api/dashboard",headers=h).json();assert d["processos_ativos"]==1 and d["honorarios_receber"]==1000
- portal=c.get("/portal/"+cli["portal_token"]).json();assert portal["processos"][0]["cliente"]=="João"
+ portal=c.get("/portal/"+cli["portal_token"]);assert "Portal do cliente" in portal.text and "João" in portal.text
+ pd=c.get("/portal/"+cli["portal_token"]+"/dados").json();assert pd["processos"][0]["cliente"]=="João"
+ assert c.post("/portal/"+cli["portal_token"]+"/mensagem",json={"mensagem":"Olá escritório"}).status_code==201
  ia=c.post("/api/ia/minuta",json={"assunto":"Cobrança","fatos":"fatos","pedido":"pagar"},headers=h).json()
  assert "REVISÃO OBRIGATÓRIA" in ia["rascunho"]
  integ=c.put("/api/integracoes",json={"name":"DataJud","identifier":"x","credentials":"segredo"},headers=h).json()
@@ -43,6 +45,33 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="3.0.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="3.1.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
+
+def test_forca_tarefa():
+ import base64,hashlib,hmac,struct,time,json
+ r=c.post("/api/cadastro",json={"nome":"Dra D","empresa":"D Advocacia","email":"d@teste.com","whatsapp":"96666666666","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ # calculadoras novas
+ for tipo,body in [("rescisao",{"salario":3000,"dias":15,"meses":12}),("horas_extras",{"salario":2200,"percentual":50,"horas":10}),
+  ("atualizacao",{"valor":1000,"indice":10}),("remicao",{"dias":9}),("beneficio",{"valor":2000,"percentual":60})]:
+  x=c.post("/api/calculadora",json={"tipo":tipo,**body},headers=h);assert x.status_code==200 and x.json()["memoria"],tipo
+ assert c.post("/api/calculadora",json={"tipo":"multa","valor":-1,"percentual":10},headers=h).status_code==400
+ # backup export + restaurar sem duplicar
+ c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Backup"}},headers=h)
+ bk=c.get("/api/backup",headers=h);assert bk.status_code==200
+ dados=json.loads(bk.text);assert dados["registros"]
+ n1=c.post("/api/backup/restaurar",json={"registros":dados["registros"]},headers=h).json()["importados"];assert n1==0
+ # auditoria
+ assert c.get("/api/auditoria",headers=h).json()["items"]
+ # MFA configurar/confirmar/login
+ cfg=c.post("/api/mfa/configurar",headers=h).json();secret=cfg["secret"]
+ key=base64.b32decode(secret+"="*(-len(secret)%8));msg=struct.pack(">Q",int(time.time())//30)
+ hh=hmac.new(key,msg,hashlib.sha1).digest();o=hh[-1]&15;code=f"{(struct.unpack('>I',hh[o:o+4])[0]&0x7fffffff)%1000000:06d}"
+ assert c.post("/api/mfa/confirmar",json={"code":code},headers=h).json()["mfa"]
+ assert c.post("/api/login",json={"username":"d@teste.com","password":"senha123"}).status_code==401
+ assert c.post("/api/login",json={"username":"d@teste.com","password":"senha123","mfa_code":code}).status_code==200
+ assert c.post("/api/mfa/desativar",json={"code":code},headers=h).json()["mfa"] is False
+ # headers segurança
+ assert c.get("/health").headers.get("x-content-type-options")=="nosniff"

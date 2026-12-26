@@ -16,7 +16,7 @@ main{max-width:1180px;margin:auto;padding:16px}.card{background:var(--card);bord
 .click{cursor:pointer}.click:hover{outline:2px solid var(--gold)}
 #layout{display:flex;gap:14px;align-items:flex-start}nav#menu{width:225px;flex:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;position:sticky;top:74px}
 nav#menu button{display:block;width:100%;text-align:left;background:transparent;color:var(--txt);margin:2px 0}nav#menu button.on{background:var(--gold);color:#111}
-#conteudo{flex:1;min-width:0}body.mini nav#menu{width:58px}body.mini nav#menu button{font-size:0}body.mini nav#menu button::first-letter{font-size:18px}
+#conteudo{flex:1;min-width:0}body.mini nav#menu{width:225px}
 @media(max-width:760px){nav#menu{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-105%);transition:.2s;border-radius:0;overflow:auto}body.menuaberto nav#menu{transform:none}header input{display:none}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.tabs button{background:var(--bg);color:var(--txt);border:1px solid var(--line)}.tabs button.on{background:var(--gold);color:#111}
 .kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.col{background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:8px;min-height:90px}.kcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px;margin:7px 0;cursor:grab}
@@ -28,11 +28,11 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 .badge{display:inline-block;background:var(--gold);color:#111;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800}
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
-<header><button class="ghost" style="color:#fff" onclick="document.body.classList.toggle('menuaberto');document.body.classList.toggle('mini')">☰</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v3.0.0</small></div><div class="sp"></div>
-<input id="busca" placeholder="🔎 Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
-<button class="ghost" style="color:#fff" onclick="notificacoes()">🔔<span id="sino"></span></button>
-<button class="ghost" style="color:#fff" onclick="document.body.classList.toggle('dark')">🌙</button>
+<header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v3.1.0</small></div><div class="sp"></div>
+<input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
+<button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
+<button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
 <button class="gold hidden" id="btnSair" onclick="sair()">Sair</button></header>
 <main>
 <section id="login">
@@ -51,6 +51,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <div class="card"><h2>Entrar</h2>
 <input id="u" placeholder="E-mail ou usuário" autocomplete="username">
 <input id="p" type="password" placeholder="Senha" autocomplete="current-password" onkeydown="if(event.key=='Enter')entrar()">
+<input id="mfa" inputmode="numeric" placeholder="Código de dois fatores (se ativado)" autocomplete="one-time-code">
 <button onclick="entrar()">Entrar</button> <button class="gold" onclick="cadastro.classList.toggle('hidden')">NÃO SOU CLIENTE — teste 14 dias</button>
 <div id="cadastro" class="hidden"><h3>Criar conta DEMO 14 dias</h3>
 <input id="cnome" placeholder="Seu nome"><input id="cempresa" placeholder="Escritório"><input id="cemail" placeholder="E-mail">
@@ -81,7 +82,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
 const dbr=s=>{if(!s)return'';let p=String(s).slice(0,10).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:s};
 async function api(u,m='GET',b){let r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Erro');return d}
-async function entrar(){try{salvar(await api('/api/login','POST',{username:u.value,password:p.value}))}catch(e){msg.textContent=e.message}}
+async function entrar(){try{salvar(await api('/api/login','POST',{username:u.value,password:p.value,mfa_code:mfa.value}))}catch(e){msg.textContent=e.message}}
 async function cadastrar(){try{salvar(await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value}))}catch(e){msg.textContent=e.message}}
 function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
 demo.textContent=(d.empresa?d.empresa+' · ':'')+(d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'');
@@ -107,7 +108,12 @@ if(m=='integracoes'){let d=await api('/api/integracoes');let seg=await api('/api
 conteudo.innerHTML='<div class="card"><h3>🔌 Integrações — status real, só credenciais oficiais</h3><p class="mut">Nenhuma integração é fingida: conectada só após validação oficial.</p>'+
 d.items.map((x,i)=>`<p><b>${esc(x.name)}</b> — ${esc(x.status)}<input id="intId${i}" placeholder="Identificador" value="${esc(x.identifier||'')}">
 <input id="intCred${i}" type="password" placeholder="Credencial/token (só dentro do sistema)"><button class="sm" onclick="salvarInt('${esc(x.name)}',${i})">Salvar</button></p>`).join('')+
-`<hr><h3>🔐 Segurança</h3><p>${esc(seg.orientacao)}</p><p class="mut">ADMIN_PASSWORD configurada: ${seg.admin_password_configurada?'sim':'não'} · SECRET_KEY própria: ${seg.secret_configurada?'sim':'não'}</p></div>`;return}
+`<hr><h3>🔐 Segurança, MFA e backup</h3><p>${esc(seg.orientacao)}</p><p class="mut">ADMIN_PASSWORD configurada: ${seg.admin_password_configurada?'sim':'não'} · SECRET_KEY própria: ${seg.secret_configurada?'sim':'não'}</p>
+<button onclick="mfaConfigurar()">Ativar dois fatores (MFA)</button> <input id="mfaCode" placeholder="Código do autenticador" style="max-width:240px">
+<button onclick="mfaConfirmar()">Confirmar MFA</button> <button class="ghost" onclick="mfaDesativar()">Desativar MFA</button><pre id="mfaOut"></pre>
+<button class="gold" onclick="baixarBackup()">⬇ Exportar backup</button>
+<input type="file" id="backupFile" accept=".json"><button onclick="restaurarBackup()">Restaurar backup</button>
+<button class="ghost" onclick="verAuditoria()">Ver auditoria</button><div id="auditOut"></div></div>`;return}
 if(m=='usuarios'){let d=await api('/api/usuarios');conteudo.innerHTML=`<div class="card"><h3>👨‍⚖️ Equipe e permissões</h3>
 ${d.items.map(x=>`<p>${esc(x.nome||'')} — ${esc(x.email)} — <b>${esc(x.papel)}</b> ${x.ativo?'':'· bloqueado'}</p>`).join('')}
 <input id="unome" placeholder="Nome"><input id="uemail" placeholder="E-mail"><input id="usenha" type="password" placeholder="Senha">
@@ -120,12 +126,18 @@ if(m=='calculadoras'){conteudo.innerHTML=`<div class="card"><h3>🧮 Calculadora
 <button onclick="calc2('fgts')">FGTS</button> <button onclick="calc2('ferias')">Férias + 1/3</button> <button onclick="calc2('decimo_terceiro')">13º proporcional</button> <button onclick="calc2('pensao')">Pensão %</button> <button onclick="calc2('honorarios')">Honorários %</button><pre id="ctOut"></pre>
 <h4>Execução penal</h4><input id="cpPena" placeholder="Pena total (anos)"><input id="cpCumprido" placeholder="Cumprido/detraído (meses)"><input id="cpPct" placeholder="% do marco de progressão">
 <button onclick="calc3('detracao')">Detração/restante</button> <button onclick="calc3('progressao')">Estimativa de progressão</button><pre id="cpOut"></pre>
+<h4>Rescisão, horas extras, atualização, previdenciário e penal</h4>
+<input id="cxSal" placeholder="Salário"><input id="cxDias" placeholder="Dias (saldo/remição)"><input id="cxMeses" placeholder="Meses"><input id="cxPct" placeholder="% (multa/benefício/hora extra)"><input id="cxValor" placeholder="Valor/média"><input id="cxIndice" placeholder="Índice % atualização"><input id="cxHoras" placeholder="Horas extras">
+<button onclick="calc4('rescisao')">Rescisão estimada</button> <button onclick="calc4('horas_extras')">Horas extras</button> <button onclick="calc4('atualizacao')">Atualização</button> <button onclick="calc4('multa')">Multa %</button> <button onclick="calc4('beneficio')">Benefício estimado</button> <button onclick="calc4('remicao')">Remição</button><pre id="cxOut"></pre>
 <p class="mut">Toda calculadora mostra a memória. Índices e regras oficiais devem ser conferidos na fonte pelo advogado.</p></div>`;return}
 if(m=='relatorios'){conteudo.innerHTML=`<div class="card"><h3>📊 Relatórios profissionais</h3>
 <select id="relTipo">${['processos','clientes','agenda','financeiro','atendimentos','publicacoes','documentos'].map(t=>`<option>${t}</option>`).join('')}</select>
 <button class="gold" onclick="relatorio()">Gerar relatório</button> <button onclick="baixarCsv()">⬇ Excel/CSV geral</button>
 <div id="relOut"></div></div>`;return}
 let d=await api('/api/registros/'+m);cache[m]=d.items;
+if(m=='agenda'){let grupos={};d.items.forEach(x=>{(grupos[String(x.data||'sem data').slice(0,7)]=grupos[String(x.data||'sem data').slice(0,7)]||[]).push(x)});
+conteudo.innerHTML='<div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3><p class="mut">Audiências, prazos, reuniões e tarefas. Alertas por WhatsApp/e-mail só com integração oficial configurada.</p>'+
+Object.entries(grupos).sort().map(([mes,items])=>'<h4>'+esc(mes)+'</h4>'+items.sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(x=>'<p><b>'+dbr(x.data)+' '+esc(x.hora||'')+'</b> — '+esc(x.titulo||'')+' <span class="mut">('+esc(x.tipo||'')+' · '+esc(x.status||'')+')</span></p>').join('')).join('')+'</div>';return}
 let form=`<div class="card"><h3>${esc(MODS.find(x=>x[0]==m)[1])}</h3>
 ${CAMPOS[m].map(c=>c=='etapa'?`<select id="f_etapa">${ETAPAS.map(e=>`<option>${e}</option>`).join('')}</select>`:`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
 <button class="gold" onclick="criar()">＋ Adicionar</button> <span id="editInfo" class="mut"></span></div>`;
@@ -137,7 +149,7 @@ conteudo.innerHTML=form+d.items.map(x=>`<div class="card">
 ${Object.entries(x).filter(([k])=>!['portal_token','id','module'].includes(k)).map(([k,v])=>`<br><span class="mut">${esc(k.replaceAll('_',' '))}:</span> ${esc(k=='data'||k=='vencimento'?dbr(v):v)}`).join('')}
 <br><span class="noprint">${m=='processos'?`<button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button> `:''}
 ${x.portal_token?`<button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Copiar link do portal</button> `:''}
-<button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></span></div>`).join('');
+<details style="display:inline-block"><summary aria-label="Mais ações">⋯ Mais ações</summary><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></details></span></div>`).join('');
 }catch(e){conteudo.innerHTML='<div class="card">⚠️ '+esc(e.message)+'</div>'}}
 async function criar(){let data={};CAMPOS[mod].forEach(c=>data[c]=document.getElementById('f_'+c).value);
 try{if(editId)await api(`/api/registros/${mod}/${editId}`,'PATCH',{data});else await api('/api/registros/'+mod,'POST',{data});abrir(mod)}catch(e){alert(e.message)}}
@@ -194,5 +206,14 @@ async function enviarIdeia(){if(!ideiaTxt.value.trim())return;let d=await api('/
 if(d.theme)document.body.className=d.theme;carregarChat()}
 function falar(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('Microfone não disponível neste navegador. Digite sua ideia.');
 let r=new R();r.lang='pt-BR';r.onresult=e=>ideiaTxt.value=e.results[0][0].transcript;r.start()}
+async function mfaConfigurar(){let d=await api('/api/mfa/configurar','POST',{});mfaOut.textContent='Chave para o autenticador: '+d.secret+'\n'+d.aviso}
+async function mfaConfirmar(){try{await api('/api/mfa/confirmar','POST',{code:mfaCode.value});alert('MFA ativado. No próximo login digite o código.')}catch(e){alert(e.message)}}
+async function mfaDesativar(){try{await api('/api/mfa/desativar','POST',{code:mfaCode.value});alert('MFA desativado.')}catch(e){alert(e.message)}}
+async function baixarBackup(){let r=await fetch('/api/backup',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='advocacia-pro-backup.json';a.click()}
+async function restaurarBackup(){let f=backupFile.files[0];if(!f)return alert('Escolha o arquivo de backup.');let d=JSON.parse(await f.text());
+let r=await api('/api/backup/restaurar','POST',{registros:d.registros||[]});alert('Importados '+r.importados+' registro(s). '+r.aviso)}
+async function verAuditoria(){let d=await api('/api/auditoria');auditOut.innerHTML=d.items.map(x=>'<p>'+esc(x.criada_em)+' — <b>'+esc(x.acao)+'</b> '+esc(x.detalhe||'')+'</p>').join('')||'Sem registros.'}
+async function calc4(tipo){let d=await api('/api/calculadora','POST',{tipo,salario:num(cxSal.value),dias:num(cxDias.value),meses:num(cxMeses.value),percentual:num(cxPct.value),valor:num(cxValor.value),indice:num(cxIndice.value),horas:num(cxHoras.value)});
+cxOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)+'\n'+d.aviso}
 if(tok)api('/api/me').then(d=>salvar({...d,token:tok})).catch(()=>{});
 </script></body></html>

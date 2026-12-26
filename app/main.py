@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="3.0.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="3.1.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -31,21 +31,24 @@ def cp(p,h):
  try:s,x=h.split("$");return hmac.compare_digest(x,hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),120000).hex())
  except Exception:return False
 class User(Base):
- __tablename__="users";permissions=Column(Text,default="");id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
+ __tablename__="users";permissions=Column(Text,default="");mfa_secret_enc=Column(Text,default="");mfa_enabled=Column(Integer,default=0);id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
 class Record(Base):
  __tablename__="records";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);module=Column(String(40),index=True);data=Column(Text,default="{}");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
 class Integration(Base):
  __tablename__="integrations";id=Column(Integer,primary_key=True);tenant_id=Column(Integer);name=Column(String(80));identifier=Column(String(160),default="");credentials_enc=Column(Text,default="");status=Column(String(60),default="não conectado")
 class Idea(Base):
  __tablename__="ideas";id=Column(Integer,primary_key=True);user_id=Column(Integer);tenant_id=Column(Integer);texto=Column(Text);status=Column(String(30),default="pendente");created_at=Column(DateTime(timezone=True),default=now)
+class Audit(Base):
+ __tablename__="audit";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);acao=Column(String(120));detalhe=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class Chat(Base):
  __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);created_at=Column(DateTime(timezone=True),default=now)
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
 with engine.begin() as c:
- try:c.execute(text("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT ''"))
- except Exception:pass
+ for _col,_typ in (("permissions","TEXT DEFAULT ''"),("mfa_secret_enc","TEXT DEFAULT ''"),("mfa_enabled","INTEGER DEFAULT 0")):
+  try:c.execute(text(f"ALTER TABLE users ADD COLUMN {_col} {_typ}"))
+  except Exception:pass
 with Session() as s:
  _adm=s.query(User).filter_by(username="admin").first();_ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
  if not _adm and _ap:s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(_ap),role="Administrador",tenant_id=0))
@@ -65,12 +68,22 @@ def auth(h):
  with Session() as s:
   u=s.query(User).filter_by(username=p["sub"]).first()
   if not u or not u.active:raise HTTPException(403,"Acesso bloqueado. Fale com a IDEIA TECNOLOGIA.")
-  return {"uid":u.id,"sub":u.username,"role":u.role,"tenant_id":u.tenant_id}
+  return {"uid":u.id,"sub":u.username,"role":u.role,"tenant_id":u.tenant_id,"permissions":u.permissions or ""}
 def tenant(p):return 0 if p["role"]=="Administrador" else p["tenant_id"]
+def audit(s,p,acao,detalhe=""):
+ try:s.add(Audit(tenant_id=tenant(p),user_id=p.get("uid"),acao=acao,detalhe=str(detalhe)[:500]))
+ except Exception:pass
+def check_module(p,module,write=False):
+ if p["role"]=="Administrador" or p.get("tenant_id")==p.get("uid"):return
+ try:perms=json.loads(p.get("permissions") or "{}")
+ except Exception:perms={}
+ if perms.get(module) is False:raise HTTPException(403,"Sem permissão para este módulo.")
+ if p["role"]=="Cliente" and module not in ("documentos","suporte"):raise HTTPException(403,"Cliente acessa pelo portal do cliente.")
+ if write and p["role"]=="Estagiário" and module in ("financeiro",):raise HTTPException(403,"Estagiário não altera o financeiro.")
 def payload(u):
  exp=_aware(u.trial_expires_at) if u.trial_expires_at else None;demo=bool(exp and exp>now() and u.role!="Administrador")
  return {"token":token(u),"usuario":u.username,"nome":u.name or "","empresa":u.company,"role":u.role,"papel":u.role,"is_admin":u.role=="Administrador","tenant_id":u.tenant_id,"theme":u.theme or "","demo":demo,"dias_restantes":max(math.ceil((exp-now()).total_seconds()/86400),0) if demo else None,"versao":VERSAO}
-class Login(BaseModel):username:str;password:str
+class Login(BaseModel):username:str;password:str;mfa_code:str=""
 class Cadastro(BaseModel):nome:str;empresa:str;email:str;whatsapp:str;senha:str;repita_senha:str;desejo:str=""
 class RecordIn(BaseModel):data:dict
 class IntegrationIn(BaseModel):name:str;identifier:str="";credentials:str=""
@@ -91,6 +104,10 @@ def login(b:Login,request:Request):
   if not u or not(cp(b.password,u.password_hash) or cp(b.password.strip(),u.password_hash)):
    attempts[ip].append(agora);raise HTTPException(401,"Usuário ou senha incorretos.")
   if not u.active:raise HTTPException(403,"Acesso bloqueado. Fale com a IDEIA TECNOLOGIA.")
+  if getattr(u,"mfa_enabled",0):
+   if not b.mfa_code:raise HTTPException(401,"Digite o código de dois fatores do aplicativo autenticador.")
+   if not totp_ok(FERNET.decrypt(u.mfa_secret_enc.encode()).decode(),b.mfa_code):raise HTTPException(401,"Código de dois fatores incorreto.")
+  audit(s,{"uid":u.id,"role":u.role,"tenant_id":u.tenant_id},"login");s.commit()
   return payload(u)
 @app.get("/api/me")
 def me(authorization:str|None=Header(None)):
@@ -128,47 +145,87 @@ def dashboard(authorization:str|None=Header(None)):
 @app.get("/api/registros/{module}")
 def listar(module:str,authorization:str|None=Header(None)):
  if module not in MODULES:raise HTTPException(404,"Módulo não encontrado")
- p=auth(authorization)
+ p=auth(authorization);check_module(p,module)
  with Session() as s:return {"items":[rec(r) for r in s.query(Record).filter_by(tenant_id=tenant(p),module=module).order_by(Record.id.desc()).all()]}
 @app.post("/api/registros/{module}",status_code=201)
 def criar(module:str,b:RecordIn,authorization:str|None=Header(None)):
  if module not in MODULES:raise HTTPException(404,"Módulo não encontrado")
- p=auth(authorization);d=dict(b.data)
+ p=auth(authorization);check_module(p,module,True);d=dict(b.data)
  if module=="processos":
   num=re.sub(r"\D","",str(d.get("numero_cnj","")))
   if num and len(num)!=20:raise HTTPException(400,"Número CNJ precisa ter 20 dígitos.")
   if num:d["numero_cnj"]=f"{num[:7]}-{num[7:9]}.{num[9:13]}.{num[13]}.{num[14:16]}.{num[16:]}"
  if module=="clientes":d.setdefault("portal_token",secrets.token_urlsafe(18))
  with Session() as s:
-  r=Record(tenant_id=tenant(p),module=module,data=json.dumps(d,ensure_ascii=False));s.add(r);s.commit();return rec(r)
+  r=Record(tenant_id=tenant(p),module=module,data=json.dumps(d,ensure_ascii=False));s.add(r);audit(s,p,"criar "+module);s.commit();return rec(r)
 @app.patch("/api/registros/{module}/{rid}")
 def editar(module:str,rid:int,b:RecordIn,authorization:str|None=Header(None)):
  if module not in MODULES:raise HTTPException(404,"Módulo não encontrado")
- p=auth(authorization)
+ p=auth(authorization);check_module(p,module,True)
  with Session() as s:
   r=s.query(Record).filter_by(id=rid,tenant_id=tenant(p),module=module).first()
   if not r:raise HTTPException(404,"Registro não encontrado")
-  d=json.loads(r.data);d.update(b.data);r.data=json.dumps(d,ensure_ascii=False);s.commit();return rec(r)
+  d=json.loads(r.data);d.update(b.data);r.data=json.dumps(d,ensure_ascii=False);audit(s,p,"editar "+module,rid);s.commit();return rec(r)
 @app.delete("/api/registros/{module}/{rid}")
 def excluir(module:str,rid:int,authorization:str|None=Header(None)):
  if module not in MODULES:raise HTTPException(404,"Módulo não encontrado")
- p=auth(authorization)
+ p=auth(authorization);check_module(p,module,True)
  with Session() as s:
   r=s.query(Record).filter_by(id=rid,tenant_id=tenant(p),module=module).first()
   if not r:raise HTTPException(404,"Registro não encontrado")
-  s.delete(r);s.commit();return {"ok":True}
-@app.get("/portal/{portal_token}")
-def portal(portal_token:str):
+  audit(s,p,"excluir "+module,rid);s.delete(r);s.commit();return {"ok":True}
+def _portal_dados(portal_token):
  with Session() as s:
   cli=None
   for r in s.query(Record).filter_by(module="clientes").all():
    if json.loads(r.data).get("portal_token")==portal_token:cli=r;break
   if not cli:raise HTTPException(404,"Link do portal inválido")
   nome=json.loads(cli.data).get("nome","Cliente")
-  procs=[rec(r) for r in s.query(Record).filter_by(tenant_id=cli.tenant_id,module="processos").all() if json.loads(r.data).get("cliente")==nome]
-  fins=[rec(r) for r in s.query(Record).filter_by(tenant_id=cli.tenant_id,module="financeiro").all() if json.loads(r.data).get("cliente")==nome]
-  for x in procs+fins:x.pop("portal_token",None)
-  return {"cliente":nome,"processos":procs,"honorarios":fins,"aviso":"Movimentações exibidas são as cadastradas pelo escritório; monitoramento automático depende de integração autorizada."}
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=cli.tenant_id).all()]
+  def do_cliente(x):return x.get("cliente")==nome
+  procs=[x for x in rows if x["module"]=="processos" and do_cliente(x)]
+  fins=[x for x in rows if x["module"]=="financeiro" and do_cliente(x)]
+  ag=[x for x in rows if x["module"]=="agenda" and (do_cliente(x) or any(x.get("processo")==pr.get("numero_cnj") for pr in procs))]
+  movs=[x for x in rows if x["module"] in ("movimentacoes","publicacoes") and any(str(x.get("processo_id") or "")==str(pr["id"]) or x.get("processo")==pr.get("numero_cnj") for pr in procs)]
+  docs=[x for x in rows if x["module"]=="documentos" and do_cliente(x)]
+  for x in procs+fins+ag+movs+docs:x.pop("portal_token",None);x.pop("conteudo_b64",None)
+  return {"cliente":nome,"tenant_id":cli.tenant_id,"processos":procs,"honorarios":fins,"agenda":ag,"movimentacoes":movs,"documentos":docs,
+  "aviso":"As informações exibidas são as cadastradas e autorizadas pelo escritório. Monitoramento automático em tribunais depende de integração oficial autorizada."}
+@app.get("/portal/{portal_token}/dados")
+def portal_dados(portal_token:str):
+ d=_portal_dados(portal_token);d.pop("tenant_id",None);return d
+class PortalMsg(BaseModel):mensagem:str=Field(max_length=2000)
+@app.post("/portal/{portal_token}/mensagem",status_code=201)
+def portal_mensagem(portal_token:str,b:PortalMsg):
+ d=_portal_dados(portal_token)
+ if not b.mensagem.strip():raise HTTPException(400,"Escreva a mensagem.")
+ with Session() as s:
+  r=Record(tenant_id=d["tenant_id"],module="suporte",data=json.dumps({"assunto":"Mensagem do portal do cliente","descricao":b.mensagem.strip(),"cliente":d["cliente"],"status":"novo"},ensure_ascii=False))
+  s.add(r);s.commit();return {"ok":True,"aviso":"Mensagem enviada ao escritório."}
+@app.get("/portal/{portal_token}")
+def portal(portal_token:str):
+ from fastapi.responses import HTMLResponse
+ import html as _h
+ d=_portal_dados(portal_token)
+ def lista(items,titulo,vazio,fmt):
+  return f"<section class=card><h2>{titulo}</h2>"+("".join(fmt(x) for x in items) or f"<p class=mut>{vazio}</p>")+"</section>"
+ def proc(x):return f"<article><h3>{_h.escape(str(x.get('numero_cnj') or 'Processo'))}</h3><p>{_h.escape(str(x.get('area') or ''))} · {_h.escape(str(x.get('fase') or ''))} · <b>{_h.escape(str(x.get('status') or 'em andamento'))}</b></p><p class=mut>{_h.escape(str(x.get('tribunal') or ''))} {_h.escape(str(x.get('vara') or ''))}</p></article>"
+ def fin(x):return f"<article><p><b>{_h.escape(str(x.get('descricao') or 'Honorários'))}</b> — R$ {float(x.get('valor') or 0):,.2f}</p><p class=mut>Vencimento: {_h.escape(str(x.get('vencimento') or '-'))} · Situação: {_h.escape(str(x.get('status') or 'aberto'))}</p></article>"
+ def ag(x):return f"<article><p><b>{_h.escape(str(x.get('titulo') or x.get('tipo') or 'Compromisso'))}</b></p><p class=mut>{_h.escape(str(x.get('data') or ''))} {_h.escape(str(x.get('hora') or ''))}</p></article>"
+ def mov(x):return f"<article><p><b>{_h.escape(str(x.get('titulo') or x.get('resumo') or 'Movimentação'))}</b></p><p class=mut>{_h.escape(str(x.get('data') or ''))} — {_h.escape(str(x.get('descricao') or x.get('resumo') or ''))}</p></article>"
+ page=f"""<!doctype html><html lang=pt-BR><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Portal do Cliente — ADVOCACIA PRO</title>
+<style>body{{font-family:system-ui,Arial;margin:0;background:#eef1f7;color:#16233c}}header{{background:#0a1f44;color:#fff;padding:22px}}header b{{color:#c9a227}}main{{max-width:860px;margin:auto;padding:16px}}.card{{background:#fff;border:1px solid #dbe2ef;border-radius:14px;padding:16px;margin:12px 0}}article{{border-bottom:1px solid #e5eaf3;padding:10px 0}}.mut{{color:#64748f}}textarea{{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;border:1px solid #dbe2ef;font-size:16px}}button{{background:#c9a227;border:0;border-radius:9px;padding:12px 16px;font-weight:800}}</style></head>
+<body><header><h1>ADVOCACIA <b>PRO</b></h1><p>Portal do cliente</p></header><main>
+<section class=card><h2>Olá, {_h.escape(d['cliente'])}</h2><p class=mut>{_h.escape(d['aviso'])}</p></section>
+{lista(d['processos'],'Meus processos','Nenhum processo vinculado ainda.',proc)}
+{lista(d['movimentacoes'],'Movimentações autorizadas','Nenhuma movimentação exibida ainda.',mov)}
+{lista(d['agenda'],'Audiências e compromissos','Nenhum compromisso agendado.',ag)}
+{lista(d['honorarios'],'Honorários e pagamentos','Nenhum lançamento para você.',fin)}
+<section class=card><h2>Falar com o escritório</h2><textarea id=m rows=4 placeholder='Escreva sua mensagem'></textarea><p><button onclick=enviar()>Enviar mensagem</button></p><p id=ok class=mut></p></section>
+<p class=mut>IDEIA TECNOLOGIA · Seus dados são exibidos só neste link pessoal. Não compartilhe.</p></main>
+<script>async function enviar(){{let r=await fetch(location.pathname+'/mensagem',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{mensagem:m.value}})}});let d=await r.json();ok.textContent=r.ok?d.aviso:(d.detail||'Erro');if(r.ok)m.value=''}}</script>
+</body></html>"""
+ return HTMLResponse(page)
 @app.post("/api/ia/minuta")
 def ia(b:IaIn,authorization:str|None=Header(None)):
  auth(authorization)
@@ -179,6 +236,7 @@ def ia(b:IaIn,authorization:str|None=Header(None)):
 @app.get("/api/integracoes")
 def integracoes(authorization:str|None=Header(None)):
  p=auth(authorization)
+ if p["role"] in ("Estagiário","Secretária") or (p["role"]=="Cliente" and p.get("tenant_id")!=p.get("uid")):raise HTTPException(403,"Integrações são do administrador/advogado responsável.")
  with Session() as s:
   rows={r.name:r for r in s.query(Integration).filter_by(tenant_id=tenant(p)).all()}
   return {"items":[{"name":n,"identifier":rows[n].identifier if n in rows else "","status":rows[n].status if n in rows else "não conectado","credenciais_salvas":bool(rows[n].credentials_enc) if n in rows else False} for n in INTEGRACOES]}
@@ -195,6 +253,7 @@ def salvar_int(b:IntegrationIn,authorization:str|None=Header(None)):
 @app.get("/api/usuarios")
 def usuarios(authorization:str|None=Header(None)):
  p=auth(authorization)
+ if p["role"]=="Cliente":raise HTTPException(403,"Cliente não acessa a equipe.")
  with Session() as s:
   q=s.query(User) if p["role"]=="Administrador" else s.query(User).filter_by(tenant_id=p["tenant_id"])
   return {"items":[{"id":u.id,"nome":u.name,"email":u.email,"papel":u.role,"empresa":u.company,"ativo":bool(u.active)} for u in q.all()],"papeis":ROLES}
@@ -299,7 +358,7 @@ def permissoes(b:PermIn,authorization:str|None=Header(None)):
 # ---- Etapa 3.0 ----
 from fastapi.responses import Response
 class CalcIn(BaseModel):
- tipo:str;valor:float=0;taxa:float=0;meses:float=0;salario:float=0;anos:float=0;percentual:float=0;pena_anos:float=0;cumprido_meses:float=0
+ tipo:str;valor:float=0;taxa:float=0;meses:float=0;salario:float=0;anos:float=0;percentual:float=0;pena_anos:float=0;cumprido_meses:float=0;dias:float=0;indice:float=0;horas:float=0
 class AnexoIn(BaseModel):processo_id:int=0;nome:str;tipo:str="application/octet-stream";conteudo_b64:str
 @app.get("/api/dashboard3")
 def dashboard3(authorization:str|None=Header(None)):
@@ -370,6 +429,7 @@ def converter(aid:int,authorization:str|None=Header(None)):
 @app.post("/api/calculadora")
 def calculadora(b:CalcIn,authorization:str|None=Header(None)):
  auth(authorization);mem=[];res=0
+ if min(b.valor,b.taxa,b.meses,b.salario,b.anos,b.percentual,b.pena_anos,b.cumprido_meses,b.dias,b.horas)<0:raise HTTPException(400,"Valores não podem ser negativos.")
  if b.tipo=="juros_simples":
   juros=b.valor*(b.taxa/100)*b.meses;res=b.valor+juros;mem=[f"Juros simples: {b.valor:.2f} × {b.taxa}% × {b.meses} meses = {juros:.2f}",f"Total: {res:.2f}"]
  elif b.tipo=="juros_compostos":
@@ -390,6 +450,21 @@ def calculadora(b:CalcIn,authorization:str|None=Header(None)):
   total=b.pena_anos*12;restante=max(total-b.cumprido_meses,0);res=restante;mem=[f"Pena total {total:.0f} meses − cumprido/detraído {b.cumprido_meses:.0f} = restante {restante:.0f} meses"]
  elif b.tipo=="progressao":
   total=b.pena_anos*12;res=total*b.percentual/100;mem=[f"Estimativa: {total:.0f} meses × {b.percentual}% = {res:.1f} meses para o marco informado (regra depende do crime/data; revisão obrigatória)"]
+ elif b.tipo=="atualizacao":
+  res=b.valor*(1+b.indice/100);mem=[f"Atualização pelo índice informado: {b.valor:.2f} × (1+{b.indice}%) = {res:.2f} (use índice oficial do período e confira a fonte)"]
+ elif b.tipo=="multa":
+  res=b.valor*b.percentual/100;mem=[f"Multa: {b.valor:.2f} × {b.percentual}% = {res:.2f}"]
+ elif b.tipo=="horas_extras":
+  vh=b.salario/220;res=vh*(1+b.percentual/100)*b.horas;mem=[f"Hora normal estimada: {b.salario:.2f}/220 = {vh:.2f}",f"Horas extras: {vh:.2f} × (1+{b.percentual}%) × {b.horas}h = {res:.2f} (conferir jornada/divisor aplicável)"]
+ elif b.tipo=="rescisao":
+  saldo=b.salario*b.dias/30;ferias=b.salario+b.salario/3;decimo=b.salario*b.meses/12;fgts=b.salario*0.08*b.meses;multa_fgts=fgts*0.4
+  res=saldo+ferias+decimo+multa_fgts;mem=[f"Saldo de salário ({b.dias} dias): {saldo:.2f}",f"Férias + 1/3: {ferias:.2f}",f"13º proporcional ({b.meses} meses): {decimo:.2f}",f"Multa FGTS estimada 40% sobre {fgts:.2f}: {multa_fgts:.2f}","Estimativa sem aviso prévio, descontos e verbas específicas — conferir TRCT e extrato FGTS."]
+ elif b.tipo=="remicao":
+  res=b.dias//3;mem=[f"Remição por trabalho: {b.dias:.0f} dias ÷ 3 = {res:.0f} dias remidos (conferir atestado e decisão judicial)"]
+ elif b.tipo=="prescricao":
+  res=b.anos;mem=[f"Prazo informado: {b.anos} anos. A prescrição depende da pretensão, marcos interruptivos/suspensivos e regra aplicável — estimativa para conferência do advogado."]
+ elif b.tipo=="beneficio":
+  res=b.valor*b.percentual/100;mem=[f"Benefício estimado: média {b.valor:.2f} × {b.percentual}% = {res:.2f} (conferir CNIS, regra de transição e coeficiente oficial)"]
  else:raise HTTPException(400,"Calculadora inválida")
  return {"resultado":round(res,2),"memoria":mem,"aviso":"Memória de cálculo para conferência do advogado; índices/regras oficiais devem ser conferidos na fonte."}
 @app.get("/api/relatorio/{tipo}")
@@ -405,4 +480,100 @@ def relatorio_tipo(tipo:str,authorization:str|None=Header(None)):
 def seguranca(authorization:str|None=Header(None)):
  p=auth(authorization)
  return {"versao":VERSAO,"admin_password_configurada":bool(os.environ.get("ADMIN_PASSWORD")),"secret_configurada":bool(os.environ.get("SECRET_KEY")),
- "orientacao":"Produção: defina ADMIN_PASSWORD forte e SECRET_KEY própria no Render, torne o repositório privado e troque qualquer senha padrão. Nunca envie senhas pelo chat."}
+ "mfa_disponivel":True,"backup_exportavel":True,"auditoria":True,"orientacao":"Produção: defina ADMIN_PASSWORD forte e SECRET_KEY própria no Render, torne o repositório privado, ative MFA e troque qualquer senha padrão. Nunca envie senhas pelo chat."}
+
+# ---- Força-tarefa 3.1: MFA, backup, auditoria, comercial ----
+import struct
+def totp_ok(secret_b32,code):
+ try:
+  key=base64.b32decode(secret_b32.upper()+"="*(-len(secret_b32)%8))
+  for janela in (-1,0,1):
+   msg=struct.pack(">Q",int(time.time())//30+janela)
+   h=hmac.new(key,msg,hashlib.sha1).digest();o=h[-1]&15
+   val=(struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%1000000
+   if hmac.compare_digest(f"{val:06d}",str(code).strip()):return True
+ except Exception:return False
+ return False
+class MfaIn(BaseModel):code:str=""
+@app.post("/api/mfa/configurar")
+def mfa_configurar(authorization:str|None=Header(None)):
+ p=auth(authorization);secret=base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+ with Session() as s:
+  u=s.query(User).filter_by(id=p["uid"]).first();u.mfa_secret_enc=FERNET.encrypt(secret.encode()).decode();u.mfa_enabled=0;s.commit()
+ return {"secret":secret,"otpauth":f"otpauth://totp/ADVOCACIA%20PRO:{p['sub']}?secret={secret}&issuer=ADVOCACIA%20PRO",
+ "aviso":"Cadastre no aplicativo autenticador e confirme com o código. Guarde a chave em local seguro; nunca envie pelo chat."}
+@app.post("/api/mfa/confirmar")
+def mfa_confirmar(b:MfaIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  u=s.query(User).filter_by(id=p["uid"]).first()
+  if not u.mfa_secret_enc:raise HTTPException(400,"Configure o MFA primeiro.")
+  if not totp_ok(FERNET.decrypt(u.mfa_secret_enc.encode()).decode(),b.code):raise HTTPException(400,"Código incorreto.")
+  u.mfa_enabled=1;audit(s,p,"mfa ativar");s.commit();return {"ok":True,"mfa":True}
+@app.post("/api/mfa/desativar")
+def mfa_desativar(b:MfaIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  u=s.query(User).filter_by(id=p["uid"]).first()
+  if u.mfa_enabled and not totp_ok(FERNET.decrypt(u.mfa_secret_enc.encode()).decode(),b.code):raise HTTPException(400,"Código incorreto.")
+  u.mfa_enabled=0;u.mfa_secret_enc="";audit(s,p,"mfa desativar");s.commit();return {"ok":True,"mfa":False}
+@app.get("/api/backup")
+def backup(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]=="Estagiário" or (p["role"]=="Cliente" and p.get("tenant_id")!=p.get("uid")):raise HTTPException(403,"Backup é do responsável pelo escritório.")
+ tid=tenant(p)
+ with Session() as s:
+  dados={"sistema":"ADVOCACIA PRO","versao":VERSAO,"exportado_em":now().isoformat(),"tenant_id":tid,
+   "registros":[{"module":r.module,"data":json.loads(r.data)} for r in s.query(Record).filter_by(tenant_id=tid).all()]}
+  audit(s,p,"backup exportar",len(dados["registros"]));s.commit()
+ return Response(json.dumps(dados,ensure_ascii=False,indent=1),media_type="application/json",
+  headers={"Content-Disposition":"attachment; filename=advocacia-pro-backup.json"})
+class BackupIn(BaseModel):registros:list[dict]=[]
+@app.post("/api/backup/restaurar")
+def backup_restaurar(b:BackupIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]=="Estagiário" or (p["role"]=="Cliente" and p.get("tenant_id")!=p.get("uid")):raise HTTPException(403,"Restauração é do responsável pelo escritório.")
+ tid=tenant(p);n=0
+ with Session() as s:
+  existentes={(r.module,r.data) for r in s.query(Record).filter_by(tenant_id=tid).all()}
+  for item in b.registros[:5000]:
+   module=item.get("module");data=item.get("data") or {}
+   if module not in MODULES or not isinstance(data,dict):continue
+   data={k:v for k,v in data.items() if k not in ("id","module")}
+   raw=json.dumps(data,ensure_ascii=False)
+   if (module,raw) in existentes:continue
+   s.add(Record(tenant_id=tid,module=module,data=raw));existentes.add((module,raw));n+=1
+  audit(s,p,"backup restaurar",n);s.commit()
+ return {"ok":True,"importados":n,"aviso":"Restauração sem duplicar registros idênticos. Confira os módulos."}
+@app.get("/api/auditoria")
+def auditoria(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]=="Estagiário" or (p["role"]=="Cliente" and p.get("tenant_id")!=p.get("uid")):raise HTTPException(403,"Auditoria é do responsável.")
+ with Session() as s:
+  q=s.query(Audit) if p["role"]=="Administrador" else s.query(Audit).filter_by(tenant_id=tenant(p))
+  return {"items":[{"acao":a.acao,"detalhe":a.detalhe,"criada_em":a.created_at.isoformat() if a.created_at else ""} for a in q.order_by(Audit.id.desc()).limit(200).all()]}
+@app.get("/api-admin/assinantes")
+def admin_assinantes(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]!="Administrador":raise HTTPException(403,"Só o administrador IDEIA.")
+ with Session() as s:
+  return {"items":[{"id":u.id,"nome":u.name,"email":u.email,"empresa":u.company,"papel":u.role,"ativo":bool(u.active),
+   "demo_ate":u.trial_expires_at.isoformat() if u.trial_expires_at else None,"mfa":bool(getattr(u,"mfa_enabled",0))}
+   for u in s.query(User).order_by(User.id).all()]}
+class AssinanteIn(BaseModel):ativo:bool|None=None;dias:int=0
+@app.patch("/api-admin/assinantes/{uid}")
+def admin_assinante(uid:int,b:AssinanteIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]!="Administrador":raise HTTPException(403,"Só o administrador IDEIA.")
+ with Session() as s:
+  u=s.query(User).filter_by(id=uid).first()
+  if not u:raise HTTPException(404,"Assinante não encontrado")
+  if b.ativo is not None and u.username!="admin":u.active=1 if b.ativo else 0
+  if b.dias:u.trial_expires_at=max(_aware(u.trial_expires_at),now())+timedelta(days=b.dias) if u.trial_expires_at else now()+timedelta(days=b.dias)
+  audit(s,p,"assinante atualizar",uid);s.commit();return {"ok":True,"ativo":bool(u.active)}
+@app.middleware("http")
+async def security_headers(request,call_next):
+ r=await call_next(request)
+ r.headers["X-Content-Type-Options"]="nosniff";r.headers["X-Frame-Options"]="SAMEORIGIN"
+ r.headers["Referrer-Policy"]="same-origin";r.headers["Cache-Control"]="no-store"
+ return r

@@ -11,3 +11,6 @@ Etapa 2 v2.0.0: menu 15 itens, dashboard gráficos, atendimentos kanban, publica
 Etapa 3.0.0: visual novo sidebar recolhível/modo escuro/pesquisa global, dashboard clicável (documentos/anexos corrigidos), central do processo com abas/linha do tempo/anexos até 5 MB, CRM kanban arrastar+converter, calculadoras com memória (juros simples e compostos corrigidos), relatórios profissionais, landing comercial.
 Segurança produção: sem ADMIN_PASSWORD definida, nenhum admin com senha padrão é criado no Postgres. Defina ADMIN_PASSWORD forte e SECRET_KEY própria no Render, torne o repositório privado e troque qualquer senha padrão antiga. Nunca enviar senhas pelo chat.
 Integrações/IA externa: só credenciais oficiais, status real, sem fingir.
+
+Força-tarefa 3.1.0: ícones com nomes/mobile, portal do cliente amigável (HTML + mensagem), calculadoras rescisão/horas extras/atualização/multa/benefício/remição, MFA TOTP, backup exportar/restaurar sem duplicar, auditoria, permissões no backend, headers de segurança, painel assinantes admin.
+Pendências externas: ADMIN_PASSWORD/SECRET_KEY no Render e repo privado (ação do Renilson), IA externa e integrações judiciais/WhatsApp/banco só com credenciais oficiais validadas.
