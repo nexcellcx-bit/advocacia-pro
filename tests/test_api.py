@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.3.1"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.4.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -143,4 +143,22 @@ def test_consulta_cpf_preenche_nome_djen():
 def test_processos_formulario():
  page=c.get("/").text
  for txt in ["＋ Adicionar processo","Pesquisar número CNJ","Importar da consulta CPF/CNPJ","Número CNJ","Parte contrária","Advogado responsável","Data de distribuição","Valor da causa","mascaraCnj"]:
+  assert txt in page,txt
+
+
+def test_detalhe_processo_consulta():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ djen={"count":1,"items":[{"numero_processo":"00000050020248100001","numeroprocessocommascara":"0000005-00.2024.8.10.0001","siglaTribunal":"TJMA","nomeClasse":"Procedimento Comum","data_disponibilizacao":"2026-12-20","tipoComunicacao":"Intimação","nomeOrgao":"1ª Vara Cível","texto":"Intime-se a parte autora para manifestacao.","destinatarios":[{"nome":"MARIA DAS DORES SILVA","polo":"Ativo"},{"nome":"BANCO EXEMPLO SA","polo":"Passivo"}],"destinatarioadvogados":[{"advogado":{"nome":"Dra Ana","numero_oab":"12345","uf_oab":"MA"}}]}]}
+ datajud={"00000050020248100001":{"encontrado_datajud":True,"classe_datajud":"Procedimento Comum Cível","assuntos":["Indenização"],"orgao_julgador":"1ª Vara Cível de São Luís","grau":"G1","data_ajuizamento":"2024-02-01","ultima_atualizacao":"2026-12-20","sistema":"PJe","total_movimentos":2,"movimentos":[{"nome":"Juntada de petição","data":"2026-12-20T10:00:00","complementos":["Tipo: Manifestação"]},{"nome":"Distribuído","data":"2024-02-01T09:00:00"}]}}
+ j=c.post("/api/clientes/consultar-documento",json={"documento":"52998224725","nome":"Maria das Dores Silva","djen":djen,"datajud":datajud},headers=h).json()
+ pr=j["externo"]["processos"][0]
+ assert pr["partes"][0]=={"nome":"MARIA DAS DORES SILVA","polo":"Ativo"} and pr["partes"][1]["polo"]=="Passivo"
+ assert pr["advogados"][0]["oab"]=="12345 MA"
+ assert pr["detalhes_publicacoes"][0]["orgao"]=="1ª Vara Cível" and "Intime-se" in pr["detalhes_publicacoes"][0]["texto"]
+ assert pr["sistema"]=="PJe" and pr["total_movimentos"]==2 and pr["movimentos"][0]["complementos"]
+ det=j["pasta_consulta"]["detalhe_processos_externos"][0]
+ assert det["orgao_julgador"] and det["partes"] and det["movimentos"] and det["publicacoes_detalhe"][0]["tipo"]=="Intimação"
+ page=c.get("/").text
+ for txt in ["Detalhar processo","alternarDetalheProc","detalheProcesso","Capa do processo (DataJud/CNJ)","Partes e advogados","Movimentações (DataJud)","Publicações oficiais (DJEN)"]:
   assert txt in page,txt

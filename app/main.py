@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.3.1"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.4.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -663,12 +663,22 @@ def _datajud_processo(sigla,numero):
  hits=(d.get("hits") or {}).get("hits") or []
  if not hits:return {"encontrado_datajud":False}
  x=hits[0].get("_source") or {}
- movs=sorted(x.get("movimentos") or [],key=lambda m:str(m.get("dataHora","")),reverse=True)[:5]
+ movs=sorted(x.get("movimentos") or [],key=lambda m:str(m.get("dataHora","")),reverse=True)
+ def _comp(m):
+  out=[]
+  for cp in (m.get("complementosTabelados") or []):
+   if isinstance(cp,dict):
+    t=": ".join(str(v) for v in (cp.get("descricao") or cp.get("nome"),cp.get("valor")) if v)
+    if t:out.append(t)
+  return out[:4]
  return {"encontrado_datajud":True,"classe_datajud":(x.get("classe") or {}).get("nome",""),
-  "assuntos":[a.get("nome","") for a in (x.get("assuntos") or [])][:4],
+  "assuntos":[a.get("nome","") for a in (x.get("assuntos") or [])][:6],
   "orgao_julgador":(x.get("orgaoJulgador") or {}).get("nome",""),"grau":x.get("grau",""),
-  "data_ajuizamento":x.get("dataAjuizamento",""),"ultima_atualizacao":x.get("@timestamp",""),
-  "movimentos":[{"nome":m.get("nome",""),"data":m.get("dataHora","")} for m in movs]}
+  "data_ajuizamento":x.get("dataAjuizamento",""),"ultima_atualizacao":x.get("dataHoraUltimaAtualizacao") or x.get("@timestamp",""),
+  "tribunal_datajud":x.get("tribunal",""),"sistema":(x.get("sistema") or {}).get("nome","") if isinstance(x.get("sistema"),dict) else str(x.get("sistema") or ""),
+  "formato":(x.get("formato") or {}).get("nome","") if isinstance(x.get("formato"),dict) else str(x.get("formato") or ""),
+  "nivel_sigilo":x.get("nivelSigilo",0),"total_movimentos":len(movs),
+  "movimentos":[{"nome":m.get("nome",""),"data":m.get("dataHora",""),"complementos":_comp(m)} for m in movs[:30]]}
 
 def _nome_djen(it):
  """Nome da parte destinatária da publicação DJEN (nunca o advogado)."""
@@ -721,8 +731,24 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
     _limpo=re.sub(r"\s+"," ",_n).strip(" .,-")
     if len(_limpo)>=5 and not re.search(r"\b(OAB|ADVOGAD|MINISTÉRIO PÚBLICO|MINISTERIO PUBLICO)\b",_limpo,re.I):nomes_djen[_limpo.upper()]+=1
    pr=processos.setdefault(num,{"numero_cnj":num,"numero_formatado":it.get("numeroprocessocommascara") or num,
-    "tribunal":it.get("siglaTribunal",""),"classe":it.get("nomeClasse",""),"publicacoes":0,"ultima_publicacao":"","tipos":[]})
+    "tribunal":it.get("siglaTribunal",""),"classe":it.get("nomeClasse",""),"publicacoes":0,"ultima_publicacao":"","tipos":[],
+    "detalhes_publicacoes":[],"partes":[],"advogados":[]})
    pr["publicacoes"]+=1
+   _dt=str(it.get("data_disponibilizacao") or "")[:10]
+   if len(pr["detalhes_publicacoes"])<10:
+    pr["detalhes_publicacoes"].append({"data":_dt,"tipo":it.get("tipoComunicacao",""),
+     "orgao":it.get("nomeOrgao") or it.get("nome_orgao",""),"classe":it.get("nomeClasse",""),
+     "texto":re.sub(r"<[^>]+>"," ",str(it.get("texto") or ""))[:3000].strip()})
+   for _d in (it.get("destinatarios") or []):
+    if isinstance(_d,dict) and str(_d.get("nome") or "").strip():
+     _p={"nome":str(_d["nome"]).strip(),"polo":str(_d.get("polo") or "").strip()}
+     if _p not in pr["partes"] and len(pr["partes"])<12:pr["partes"].append(_p)
+   for _da in (it.get("destinatarioadvogados") or it.get("destinatarios_advogados") or []):
+    _adv=(_da.get("advogado") or _da) if isinstance(_da,dict) else {}
+    if isinstance(_adv,dict) and str(_adv.get("nome") or "").strip():
+     _oab=" ".join(str(v) for v in (_adv.get("numero_oab") or _adv.get("numeroOab"),_adv.get("uf_oab") or _adv.get("ufOab")) if v)
+     _a={"nome":str(_adv["nome"]).strip(),"oab":_oab}
+     if _a not in pr["advogados"] and len(pr["advogados"])<12:pr["advogados"].append(_a)
    dt=str(it.get("data_disponibilizacao") or "")[:10]
    if dt>pr["ultima_publicacao"]:pr["ultima_publicacao"]=dt
    if it.get("tipoComunicacao") and it["tipoComunicacao"] not in pr["tipos"]:pr["tipos"].append(it["tipoComunicacao"])
@@ -741,13 +767,14 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
   if len(ordenados)==1 or ordenados[0][1]>ordenados[1][1]:nome_extraido=_nome_bonito(ordenados[0][0])
   if nome_extraido and not nome_busca:
    nome_busca=nome_extraido;preench.setdefault("nome",nome_extraido)
+ for _pr in processos.values():_pr["detalhes_publicacoes"].sort(key=lambda p:p["data"],reverse=True)
  # DataJud: capa e movimentacoes de cada processo encontrado
  lista=list(processos.values())[:12]
  if lista:
   def enriquece(pr):
    try:
     r=(datajud_cliente or {}).get(pr["numero_cnj"]) or _datajud_processo(pr["tribunal"],pr["numero_cnj"])
-    if r:pr.update({k:v for k,v in r.items() if k in ("encontrado_datajud","classe_datajud","assuntos","orgao_julgador","grau","data_ajuizamento","ultima_atualizacao","movimentos")})
+    if r:pr.update({k:v for k,v in r.items() if k in ("encontrado_datajud","classe_datajud","assuntos","orgao_julgador","grau","data_ajuizamento","ultima_atualizacao","movimentos","tribunal_datajud","sistema","formato","nivel_sigilo","total_movimentos")})
     return bool(r)
    except Exception:return False
   with ThreadPoolExecutor(max_workers=6) as ex:oks=list(ex.map(enriquece,lista))
@@ -812,7 +839,10 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
    "consultado_em":now().isoformat(),"origem":"consulta externa oficial DJEN/DataJud/CNJ + registros do escritório",
    "processos_externos":[x["numero_cnj"] for x in externo["processos"]],"publicacoes_total":externo["publicacoes_total"],
    "nome_extraido_djen":externo.get("nome_extraido",""),"candidatos_nome":externo.get("candidatos_nome",[]),
-   "detalhe_processos_externos":[{"numero":x.get("numero_formatado") or x["numero_cnj"],"tribunal":x.get("tribunal",""),"classe":x.get("classe_datajud") or x.get("classe",""),"ultima_publicacao":x.get("ultima_publicacao","")} for x in externo["processos"]]}
+   "detalhe_processos_externos":[{"numero":x.get("numero_formatado") or x["numero_cnj"],"tribunal":x.get("tribunal",""),"classe":x.get("classe_datajud") or x.get("classe",""),"ultima_publicacao":x.get("ultima_publicacao",""),
+   "orgao_julgador":x.get("orgao_julgador",""),"grau":x.get("grau",""),"assuntos":x.get("assuntos",[]),"data_ajuizamento":x.get("data_ajuizamento",""),
+   "partes":x.get("partes",[]),"advogados":x.get("advogados",[]),"movimentos":(x.get("movimentos") or [])[:10],
+   "publicacoes_detalhe":[{"data":p.get("data",""),"tipo":p.get("tipo",""),"orgao":p.get("orgao","")} for p in (x.get("detalhes_publicacoes") or [])]} for x in externo["processos"]]}
   reg=Record(tenant_id=tid,module="consultas",data=json.dumps(pasta,ensure_ascii=False));s.add(reg)
   audit(s,p,"consulta_cpf_cnpj",doc[-4:]);s.commit();pasta["id"]=reg.id
   preenchimento={}

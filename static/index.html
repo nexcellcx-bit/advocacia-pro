@@ -336,6 +336,28 @@ return calc(12)==+d[12]&&calc(13)==+d[13]}
 return false}
 function filtrarClientes(){let q=buscaCli.value.toLowerCase();document.querySelectorAll('.cliCard').forEach(c=>c.style.display=c.dataset.busca.includes(q)?'':'none')}
 
+function alternarDetalheProc(i,btn){let el=document.getElementById('detProc'+i);if(!el)return;
+let abrir=el.style.display=='none';el.style.display=abrir?'':'none';
+btn.textContent=abrir?'🔽 Fechar detalhe':'🔎 Detalhar processo'}
+function detalheProcesso(pr){
+let linha=(r,v)=>v?'<p style="margin:4px 0"><span class="mut">'+r+':</span> <b>'+esc(v)+'</b></p>':'';
+let capa='<h5 style="margin:10px 0 4px">📋 Capa do processo (DataJud/CNJ)</h5>'+
+(pr.encontrado_datajud===false?'<p class="mut">Processo não localizado no DataJud agora — dados abaixo são das publicações oficiais (DJEN).</p>':'')+
+linha('Número CNJ',pr.numero_formatado||pr.numero_cnj)+linha('Tribunal',pr.tribunal_datajud||pr.tribunal)+
+linha('Instância / grau',pr.grau)+linha('Classe',pr.classe_datajud||pr.classe)+
+linha('Assunto(s)',(pr.assuntos||[]).join(' · '))+linha('Órgão julgador / vara',pr.orgao_julgador)+
+linha('Data de ajuizamento',dbr(pr.data_ajuizamento))+linha('Última atualização no tribunal',dbr(pr.ultima_atualizacao))+
+linha('Sistema do tribunal',pr.sistema)+linha('Formato',pr.formato)+
+(+pr.nivel_sigilo>0?linha('Sigilo','nível '+pr.nivel_sigilo):'')+
+linha('Última publicação oficial',dbr(pr.ultima_publicacao));
+let partes='<h5 style="margin:14px 0 4px">👥 Partes e advogados (publicações oficiais)</h5>'+
+((pr.partes&&pr.partes.length)?pr.partes.map(p=>'<p style="margin:4px 0">• <b>'+esc(p.nome)+'</b>'+(p.polo?' <span class="mut">('+esc(p.polo)+')</span>':'')+'</p>').join(''):'<p class="mut">Partes não informadas nas publicações — o DataJud/CNJ não divulga partes (proteção de dados pessoais).</p>')+
+((pr.advogados&&pr.advogados.length)?pr.advogados.map(a=>'<p style="margin:4px 0">⚖️ '+esc(a.nome)+(a.oab?' <span class="mut">OAB '+esc(a.oab)+'</span>':'')+'</p>').join(''):'');
+let movs='<h5 style="margin:14px 0 4px">🕘 Movimentações (DataJud)'+(pr.total_movimentos?' — '+pr.total_movimentos+' no total, mostrando as '+(pr.movimentos||[]).length+' mais recentes':'')+'</h5>'+
+((pr.movimentos&&pr.movimentos.length)?pr.movimentos.map(m=>'<p style="margin:6px 0;border-left:3px solid #c9a227;padding-left:10px"><b>'+esc(dbr(m.data))+'</b> — '+esc(m.nome)+((m.complementos&&m.complementos.length)?'<br><span class="mut">'+m.complementos.map(esc).join(' · ')+'</span>':'')+'</p>').join(''):'<p class="mut">Sem movimentações retornadas pelo DataJud agora.</p>');
+let pubs='<h5 style="margin:14px 0 4px">📰 Publicações oficiais (DJEN) — '+pr.publicacoes+' no período</h5>'+
+((pr.detalhes_publicacoes&&pr.detalhes_publicacoes.length)?pr.detalhes_publicacoes.map(p=>'<details style="margin:6px 0"><summary><b>'+esc(dbr(p.data))+'</b> — '+esc(p.tipo||'Publicação')+(p.orgao?' · '+esc(p.orgao):'')+'</summary><p class="mut" style="white-space:pre-wrap">'+esc(p.texto||'Texto não retornado pela fonte.')+'</p></details>').join(''):'<p class="mut">Sem detalhe de publicação retornado.</p>');
+return capa+partes+movs+pubs}
 async function consultarDocumento(){let doc=document.getElementById('f_documento').value;
 let nome=(document.getElementById('f_nome')||{}).value||'';
 if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
@@ -359,9 +381,12 @@ if(!rj.ok)return;let dj=await rj.json();let hit=((dj.hits||{}).hits||[])[0];
 if(!hit){datajud[num]={encontrado_datajud:false};return}
 let x=hit._source||{};
 datajud[num]={encontrado_datajud:true,classe_datajud:(x.classe||{}).nome||'',orgao_julgador:(x.orgaoJulgador||{}).nome||'',
-grau:x.grau||'',data_ajuizamento:x.dataAjuizamento||'',ultima_atualizacao:x['@timestamp']||'',
-assuntos:(x.assuntos||[]).slice(0,4).map(a=>a.nome||''),
-movimentos:(x.movimentos||[]).slice().sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora))).slice(0,5).map(m=>({nome:m.nome||'',data:m.dataHora||''}))};
+grau:x.grau||'',data_ajuizamento:x.dataAjuizamento||'',ultima_atualizacao:x.dataHoraUltimaAtualizacao||x['@timestamp']||'',
+tribunal_datajud:x.tribunal||'',sistema:(x.sistema||{}).nome||'',formato:(x.formato||{}).nome||'',nivel_sigilo:x.nivelSigilo||0,
+assuntos:(x.assuntos||[]).slice(0,6).map(a=>a.nome||''),
+total_movimentos:(x.movimentos||[]).length,
+movimentos:(x.movimentos||[]).slice().sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora))).slice(0,30).map(m=>({nome:m.nome||'',data:m.dataHora||'',
+complementos:(m.complementosTabelados||[]).slice(0,4).map(cp=>[cp.descricao||cp.nome,cp.valor].filter(Boolean).join(': ')).filter(Boolean)}))};
 }catch(e){}}))}
 let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});
 let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
@@ -371,7 +396,7 @@ consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4
 <p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
 ${preenchidos.length?'<p style="color:#146c2e"><b>✅ Cadastro preenchido parcialmente:</b> '+preenchidos.map(k=>esc(rotulo[k]||k)).join(', ')+'. Confira e complete o restante — nada do que você digitou foi apagado.</p>':''}
 ${(x.mandados_publicacoes.length||r.mandados_registrados)?'<div role="alert" style="background:#b00020;color:#fff;border:3px solid #7f0000;border-radius:12px;padding:16px;margin:14px 0;font-size:1.08rem;line-height:1.45"><div style="font-size:1.3rem;font-weight:900">🚨 MANDADO DE PRISÃO — ATENÇÃO</div><b>Há indicação de mandado de prisão nesta consulta.</b>'+(x.mandados_publicacoes.length?'<br>Publicação oficial: '+x.mandados_publicacoes.map(m=>esc(m.numero_cnj)+' ('+esc(m.tribunal)+' · '+esc(m.data)+')').join('; '):'')+(r.mandados_registrados?'<br>Registro interno do escritório: <b>'+r.mandados_registrados+'</b> mandado(s) registrado(s).':'')+'<br><span style="font-size:.92rem">Confira a publicação/processo e a situação atual antes de qualquer decisão.</span></div>':'<div style="background:#e8f5e9;color:#146c2e;border:2px solid #2e7d32;border-radius:12px;padding:16px;margin:14px 0;line-height:1.45"><div style="font-size:1.15rem;font-weight:900">✅ MANDADO DE PRISÃO: NENHUM ENCONTRADO</div>Nenhuma publicação de mandado de prisão encontrada no período consultado.</div>'}
-${x.processos.map(pr=>'<p>⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(pr.ultima_publicacao||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?'<br>DataJud: '+pr.movimentos.map(m=>esc((m.data||'').slice(0,10))+' '+esc(m.nome)).join(' · '):'')+'</span></p>').join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
+${x.processos.map((pr,i)=>'<div class="card" style="margin:10px 0"><p style="margin:0">⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?' · última movimentação: '+esc(dbr(pr.movimentos[0].data))+' '+esc(pr.movimentos[0].nome):'')+'</span></p><button type="button" class="gold sm" style="margin-top:8px" onclick="alternarDetalheProc('+i+',this)">🔎 Detalhar processo</button><div id="detProc'+i+'" style="display:none;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">'+detalheProcesso(pr)+'</div></div>').join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
 <details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
 <p class="mut">${esc(d.aviso)}</p>
 <hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado (cadastro preenchido).':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
