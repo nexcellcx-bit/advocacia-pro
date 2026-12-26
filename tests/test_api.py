@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.3.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.3.1"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -120,6 +120,8 @@ def test_consulta_cpf():
  assert j["resumo"]["mandados_publicacoes"]==1 and any("DJEN" in f["fonte"] and "✅" in f["status"] for f in j["externo"]["fontes"])
  assert c.post("/api/clientes/consultar-documento",json={"documento":"11111111111"},headers=h).status_code==400
  page=c.get("/").text;assert "Consultar CPF/CNPJ" in page and "Consulta nacional CNJ" in page
+ assert "🚨 MANDADO DE PRISÃO — ATENÇÃO" in page and "background:#b00020" in page
+ assert "✅ MANDADO DE PRISÃO: NENHUM ENCONTRADO" in page and "background:#e8f5e9" in page
 
 def test_consulta_cpf_preenche_nome_djen():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"})
