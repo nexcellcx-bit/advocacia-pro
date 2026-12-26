@@ -26,3 +26,23 @@ def test_fluxo():
  r2=c.post("/api/cadastro",json={"nome":"Dr B","empresa":"B","email":"b@teste.com","whatsapp":"98888888888","senha":"senha123","repita_senha":"senha123","desejo":"x"})
  h2={"Authorization":"Bearer "+r2.json()["token"]}
  assert c.get("/api/registros/processos",headers=h2).json()["items"]==[]
+
+def test_etapa3():
+ r=c.post("/api/cadastro",json={"nome":"Dra C","empresa":"C Advocacia","email":"c@teste.com","whatsapp":"97777777777","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ p=c.post("/api/registros/processos",json={"data":{"numero_cnj":"00000022320268100001","cliente":"Maria","area":"Civil","status":"ativo"}},headers=h).json()
+ c.post("/api/registros/movimentacoes",json={"data":{"processo_id":p["id"],"data":"2026-12-20","titulo":"Despacho"}},headers=h)
+ import base64
+ a=c.post("/api/anexos",json={"processo_id":p["id"],"nome":"peticao.pdf","tipo":"application/pdf","conteudo_b64":base64.b64encode(b"%PDF-teste").decode()},headers=h)
+ assert a.status_code==201
+ det=c.get(f"/api/processos/{p['id']}",headers=h).json()
+ assert det["timeline"] and det["anexos"][0]["nome"]=="peticao.pdf" and "conteudo_b64" not in det["anexos"][0]
+ assert c.get(f"/api/anexos/{a.json()['id']}/baixar",headers=h).content==b"%PDF-teste"
+ at=c.post("/api/registros/atendimentos",json={"data":{"nome":"Novo Cliente","etapa":"Novo contato"}},headers=h).json()
+ conv=c.post(f"/api/atendimentos/{at['id']}/converter",headers=h);assert conv.status_code==201 and conv.json()["nome"]=="Novo Cliente"
+ js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
+ jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
+ assert js["resultado"]==1100 and jc["resultado"]>1100
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="3.0.0"
+ rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
+ seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]

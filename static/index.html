@@ -1,104 +1,198 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ADVOCACIA PRO — IDEIA TECNOLOGIA</title><meta name="theme-color" content="#0a1f44">
 <style>
-:root{--navy:#0a1f44;--gold:#c9a227;--bg:#f4f6fa;--card:#fff;--txt:#16233c}
-body{margin:0;font-family:system-ui,Arial;background:var(--bg);color:var(--txt)}
-header{background:var(--navy);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
-.logo{font-weight:800;font-size:22px}.logo b{color:var(--gold)}small{display:block;font-weight:400;opacity:.85}
-main{max-width:1100px;margin:auto;padding:16px}.card{background:var(--card);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
-input,select,textarea{width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border:1px solid #ccd;border-radius:9px;font-size:16px}
-button{background:var(--navy);color:#fff;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer}
-button.gold{background:var(--gold);color:#111}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.num{font-size:30px;font-weight:800;color:var(--navy)}nav{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
-nav button{background:#e7ecf5;color:var(--navy)}nav button.on{background:var(--gold)}
-#ideiaBtn{position:fixed;right:16px;bottom:16px;border-radius:999px;background:var(--gold);color:#111;z-index:5}
-#chat{position:fixed;right:16px;bottom:70px;width:min(360px,92vw);max-height:70vh;overflow:auto;display:none;z-index:6}
-.bolha{padding:9px;border-radius:12px;margin:6px 0;background:#eef2f8}.bolha.r{background:#fff3cf}
-body.verde{--navy:#14532d}body.azul{--navy:#1d4ed8}.hidden{display:none}
+:root{--navy:#0a1f44;--navy2:#122c5c;--gold:#c9a227;--bg:#eef1f7;--card:#fff;--txt:#16233c;--mut:#64748f;--line:#dbe2ef;--red:#c0392b;--green:#177245}
+body.dark{--bg:#0c1424;--card:#16233c;--txt:#eef2fa;--mut:#a9b7cf;--line:#2a3c5e}
+body.verde{--navy:#14532d;--navy2:#1b6b3a}body.azul{--navy:#1d4ed8;--navy2:#2563eb}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+header{background:linear-gradient(90deg,var(--navy),var(--navy2));color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:20}
+.logo{font-weight:900;font-size:21px;letter-spacing:.5px}.logo b{color:var(--gold)}.logo small{display:block;font-weight:400;font-size:11px;opacity:.85}
+header .sp{flex:1}header input{max-width:320px}
+input,select,textarea{width:100%;padding:11px;margin:5px 0;border:1px solid var(--line);border-radius:9px;font-size:16px;background:var(--card);color:var(--txt)}
+button{background:var(--navy);color:#fff;border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:15px}
+button.gold{background:var(--gold);color:#111}button.ghost{background:transparent;color:inherit;border:1px solid var(--line)}button.danger{background:var(--red)}button.sm{padding:6px 10px;font-size:13px}
+main{max-width:1180px;margin:auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.num{font-size:29px;font-weight:900;color:var(--navy)}body.dark .num{color:var(--gold)}
+.click{cursor:pointer}.click:hover{outline:2px solid var(--gold)}
+#layout{display:flex;gap:14px;align-items:flex-start}nav#menu{width:225px;flex:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;position:sticky;top:74px}
+nav#menu button{display:block;width:100%;text-align:left;background:transparent;color:var(--txt);margin:2px 0}nav#menu button.on{background:var(--gold);color:#111}
+#conteudo{flex:1;min-width:0}body.mini nav#menu{width:58px}body.mini nav#menu button{font-size:0}body.mini nav#menu button::first-letter{font-size:18px}
+@media(max-width:760px){nav#menu{position:fixed;left:0;top:0;bottom:0;z-index:30;transform:translateX(-105%);transition:.2s;border-radius:0;overflow:auto}body.menuaberto nav#menu{transform:none}header input{display:none}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.tabs button{background:var(--bg);color:var(--txt);border:1px solid var(--line)}.tabs button.on{background:var(--gold);color:#111}
+.kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.col{background:var(--bg);border:1px dashed var(--line);border-radius:12px;padding:8px;min-height:90px}.kcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px;margin:7px 0;cursor:grab}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}.mut{color:var(--mut)}pre{white-space:pre-wrap}
+#ideiaBtn{position:fixed;right:16px;bottom:16px;border-radius:999px;background:var(--gold);color:#111;z-index:40}
+#chat{position:fixed;right:16px;bottom:70px;width:min(370px,94vw);max-height:72vh;overflow:auto;display:none;z-index:41}
+.bolha{padding:9px;border-radius:12px;margin:6px 0;background:var(--bg)}.bolha.r{background:#fff3cf;color:#222}
+.hidden{display:none!important}.hero{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border-radius:18px;padding:26px}.hero h1{margin:0 0 8px;font-size:32px}.hero b{color:var(--gold)}
+.badge{display:inline-block;background:var(--gold);color:#111;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800}
+@media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
-<header><div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA</small></div>
-<button class="gold" onclick="sair()">Sair</button></header>
+<header><button class="ghost" style="color:#fff" onclick="document.body.classList.toggle('menuaberto');document.body.classList.toggle('mini')">☰</button>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v3.0.0</small></div><div class="sp"></div>
+<input id="busca" placeholder="🔎 Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
+<button class="ghost" style="color:#fff" onclick="notificacoes()">🔔<span id="sino"></span></button>
+<button class="ghost" style="color:#fff" onclick="document.body.classList.toggle('dark')">🌙</button>
+<button class="gold hidden" id="btnSair" onclick="sair()">Sair</button></header>
 <main>
-<section id="login" class="card"><h2>Entrar</h2>
-<input id="u" placeholder="E-mail ou usuário"><input id="p" type="password" placeholder="Senha">
-<button onclick="entrar()">Entrar</button> <button class="gold" onclick="mostrarCadastro()">NÃO SOU CLIENTE — teste 14 dias</button>
+<section id="login">
+<div class="hero"><span class="badge">IDEIA TECNOLOGIA</span><h1>ADVOCACIA <b>PRO</b></h1>
+<p>Processos, prazos, audiências, clientes, honorários, documentos, calculadoras, portal do cliente e IA jurídica com revisão do advogado — num só lugar, no celular e no computador.</p>
+<p>✅ Teste gratuito de <b>14 dias</b> · ✅ Sem valores durante o DEMO · ✅ Dados isolados por escritório</p></div>
+<div class="grid">
+<div class="card"><h3>⚖️ Processos e prazos</h3><p class="mut">Central do processo com abas, linha do tempo, anexos e calculadora de prazos com conferência manual.</p></div>
+<div class="card"><h3>🤝 Atendimentos</h3><p class="mut">Kanban do primeiro contato ao cliente ativo, convertendo atendimento em cliente.</p></div>
+<div class="card"><h3>💰 Financeiro</h3><p class="mut">Honorários, parcelas, inadimplência e relatórios profissionais em PDF/Excel.</p></div>
+<div class="card"><h3>🤖 IA jurídica</h3><p class="mut">Rascunhos com revisão obrigatória. Sem jurisprudência inventada; integrações só com credenciais oficiais.</p></div>
+</div>
+<div class="card"><h3>Planos</h3><div class="grid">
+<div><b>Essencial</b><p class="mut">Advogado autônomo</p></div><div><b>Profissional</b><p class="mut">Pequenos e médios escritórios</p></div><div><b>Enterprise</b><p class="mut">Grandes escritórios e departamentos</p></div></div>
+<p class="mut">Valores configuráveis pelo administrador e apresentados após o período DEMO.</p></div>
+<div class="card"><h2>Entrar</h2>
+<input id="u" placeholder="E-mail ou usuário" autocomplete="username">
+<input id="p" type="password" placeholder="Senha" autocomplete="current-password" onkeydown="if(event.key=='Enter')entrar()">
+<button onclick="entrar()">Entrar</button> <button class="gold" onclick="cadastro.classList.toggle('hidden')">NÃO SOU CLIENTE — teste 14 dias</button>
 <div id="cadastro" class="hidden"><h3>Criar conta DEMO 14 dias</h3>
 <input id="cnome" placeholder="Seu nome"><input id="cempresa" placeholder="Escritório"><input id="cemail" placeholder="E-mail">
-<input id="cwhats" placeholder="WhatsApp com DDD"><input id="csenha" type="password" placeholder="Crie sua senha">
+<input id="cwhats" placeholder="WhatsApp com DDD"><input id="csenha" type="password" placeholder="Crie sua senha (8+ letras e números)">
 <input id="csenha2" type="password" placeholder="Repita a senha"><input id="cdesejo" placeholder="O que você deseja no sistema?">
-<button class="gold" onclick="cadastrar()">Criar minha conta</button></div><p id="msg"></p><hr><h3>ADVOCACIA PRO — Tecnologia, inteligência e gestão jurídica.</h3><p>Processos, prazos, clientes, financeiro, documentos, IA com revisão do advogado e portal do cliente. Teste gratuito de 14 dias, sem valores durante o DEMO. Planos Essencial, Profissional e Enterprise configuráveis pelo administrador.</p></section>
+<button class="gold" onclick="cadastrar()">Criar minha conta</button></div><p id="msg"></p>
+<details><summary>Perguntas frequentes</summary><p class="mut">O monitoramento em tribunais depende de integração autorizada/credenciais oficiais — o sistema mostra o status real, sem simular. A IA gera rascunho para revisão do advogado.</p></details>
+</div></section>
 
-<section id="app" class="hidden"><p id="demo"></p>
-<nav id="menu"></nav><div id="conteudo"></div></section>
+<section id="app" class="hidden"><p id="demo" class="mut"></p>
+<div id="layout"><nav id="menu"></nav><div id="conteudo"></div></div></section>
 </main>
 <button id="ideiaBtn" class="hidden" onclick="toggleChat()">💡 MINHA IDEIA!</button>
 <section id="chat" class="card"><h3>💡 MINHA IDEIA! — Rafael</h3><div id="msgs"></div>
 <textarea id="ideiaTxt" placeholder="Digite ou fale sua ideia/dúvida do sistema"></textarea>
 <button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">OK — enviar</button></section>
 <script>
-let tok=localStorage.getItem('adv_tok')||'',mod='dashboard';
+let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
 const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
 const CAMPOS={processos:['numero_cnj','cliente','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status'],
-atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],
-publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
-whatsapp:['cliente','telefone','mensagem','status'],
-suporte:['assunto','descricao','status'],
+atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
+whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
 clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','endereco','whatsapp','email','representante','observacao'],
-agenda:['titulo','tipo','data','hora','processo','responsavel'],
-financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
-documentos:['titulo','cliente','processo','tipo','conteudo'],
-modelos:['titulo','tipo','conteudo']};
-async function api(u,m='GET',b){let r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let d=await r.json();if(!r.ok)throw Error(d.detail||'Erro');return d}
-function mostrarCadastro(){cadastro.classList.toggle('hidden')}
-async function entrar(){try{let d=await api('/api/login','POST',{username:u.value,password:p.value});salvar(d)}catch(e){msg.textContent=e.message}}
-async function cadastrar(){try{let d=await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value});salvar(d)}catch(e){msg.textContent=e.message}}
-function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=d.theme||'';login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');
-demo.textContent=d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'';
+agenda:['titulo','tipo','data','hora','processo','responsavel','status'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
+documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
+const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
+const dbr=s=>{if(!s)return'';let p=String(s).slice(0,10).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:s};
+async function api(u,m='GET',b){let r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Erro');return d}
+async function entrar(){try{salvar(await api('/api/login','POST',{username:u.value,password:p.value}))}catch(e){msg.textContent=e.message}}
+async function cadastrar(){try{salvar(await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value}))}catch(e){msg.textContent=e.message}}
+function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
+demo.textContent=(d.empresa?d.empresa+' · ':'')+(d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'');
 menu.innerHTML=MODS.map(m=>`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat()}
 function sair(){localStorage.removeItem('adv_tok');location.reload()}
-async function abrir(m){mod=m;document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
- if(m=='dashboard'){let d=await api('/api/dashboard2');d.honorarios_receber=d.receber;conteudo.innerHTML=`<div class="grid">
- ${[['Processos ativos',d.processos_ativos],['Clientes',d.clientes],['Honorários a receber','R$ '+d.honorarios_receber.toFixed(2).replace('.',',')],['Documentos',d.documentos]].map(x=>`<div class="card"><div class="num">${x[1]}</div>${x[0]}</div>`).join('')}</div>
- <div class="card"><h3>Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>⏰ ${x.data} — ${x.titulo}</p>`).join('')||'Nenhum prazo cadastrado.'}
- <h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${k} <span style='display:inline-block;background:var(--gold);height:14px;width:${v*30}px'></span> ${v}</p>`).join('')||'Sem processos.'}<p>Recebido R$ ${d.recebido.toFixed(2)} · A pagar R$ ${d.pagar.toFixed(2)} · Inadimplentes ${d.inadimplentes.length} · Publicações ${d.publicacoes}</p><h3>Audiências</h3>${d.audiencias.map(x=>`<p>⚖️ ${x.data} ${x.hora||''} — ${x.titulo}</p>`).join('')||'Nenhuma audiência cadastrada.'}</div>`;return}
- if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho</h3>
- <input id="iaTipo" placeholder="Tipo (petição, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
- <textarea id="iaFatos" placeholder="Fatos"></textarea><textarea id="iaPedido" placeholder="Pedido"></textarea>
- <button class="gold" onclick="gerarIa()">Gerar rascunho</button><pre id="iaOut" style="white-space:pre-wrap"></pre>
- <p>Revisão do advogado obrigatória. Nada de jurisprudência inventada.</p></div>`;return}
- if(m=='integracoes'){let d=await api('/api/integracoes');conteudo.innerHTML='<div class="card"><h3>🔌 Integrações — só credenciais oficiais</h3>'+
- d.items.map((x,i)=>`<p><b>${x.name}</b> — ${x.status}<input id="intId${i}" placeholder="Identificador" value="${x.identifier||''}">
- <input id="intCred${i}" type="password" placeholder="Credencial/token (só dentro do sistema)"><button onclick="salvarInt('${x.name}',${i})">Salvar</button></p>`).join('')+'</div>';return}
- if(m=='usuarios'){let d=await api('/api/usuarios');conteudo.innerHTML=`<div class="card"><h3>🔐 Usuários e permissões</h3>
- ${d.items.map(x=>`<p>${x.nome||''} — ${x.email} — <b>${x.papel}</b></p>`).join('')}
- <input id="unome" placeholder="Nome"><input id="uemail" placeholder="E-mail"><input id="usenha" type="password" placeholder="Senha">
- <select id="upapel">${d.papeis.map(x=>`<option>${x}</option>`).join('')}</select><button class="gold" onclick="criarUsuario()">Criar usuário</button></div>`;return}
- if(m=='calculadoras'){conteudo.innerHTML=`<div class="card"><h3>🧮 Calculadoras jurídicas</h3>
- <p>Prazo processual (conferência manual obrigatória)</p><input id="pzIni" type="date"><input id="pzDias" type="number" value="15"><input id="pzFer" placeholder="Feriados AAAA-MM-DD separados por vírgula"><button class="gold" onclick="calcPrazo()">Calcular prazo</button><pre id="pzOut"></pre>
- <p>Atualização/juros simples</p><input id="cjValor" placeholder="Valor"><input id="cjTaxa" placeholder="Taxa % ao mês"><input id="cjMeses" placeholder="Meses"><button onclick="calcJuros()">Calcular com memória</button><pre id="cjOut"></pre>
- <p>Honorários %</p><input id="chBase" placeholder="Valor da causa/acordo"><input id="chPct" placeholder="% honorários"><button onclick="chOut.textContent='Honorários: R$ '+(parseFloat(chBase.value.replace(',','.'))*parseFloat(chPct.value.replace(',','.'))/100).toFixed(2)">Calcular</button><pre id="chOut"></pre>
- <p>Trabalhista/previdenciário/penal: registre a memória no módulo cálculos; índices oficiais devem ser conferidos na fonte antes de usar.</p></div>`;return}
- if(m=='relatorios'){conteudo.innerHTML=`<div class="card"><h3>📊 Relatórios</h3><button class="gold" onclick="baixarCsv()">⬇ Excel/CSV</button> <button onclick="window.print()">🖨️ Imprimir / PDF A4</button><p>Processos, clientes, agenda, financeiro, atendimentos e publicações do seu escritório.</p></div>`;return}
- let d=await api('/api/registros/'+m);conteudo.innerHTML=`<div class="card"><h3>${m}</h3>
- ${CAMPOS[m].map(c=>`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
- <button class="gold" onclick="criar()">＋ Adicionar</button></div>
- ${m=='atendimentos'?['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'].map(e=>`<div class=card><b>${e}</b>: ${d.items.filter(x=>x.etapa==e).length}</div>`).join(''):''}${d.items.map(x=>`<div class="card">${Object.entries(x).filter(([k])=>k!='portal_token').map(([k,v])=>`<b>${k}:</b> ${v}`).join('<br>')}
- ${x.portal_token?`<br><button onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Copiar link do portal do cliente</button>`:''}
- <br><button onclick="excluir(${x.id})">Excluir</button></div>`).join('')}`}
-async function criar(){let data={};CAMPOS[mod].forEach(c=>data[c]=document.getElementById('f_'+c).value);await api('/api/registros/'+mod,'POST',{data});abrir(mod)}
-async function excluir(id){await api(`/api/registros/${mod}/${id}`,'DELETE');abrir(mod)}
+async function buscar(){let d=await api('/api/busca?q='+encodeURIComponent(busca.value));conteudo.innerHTML='<div class="card"><h3>🔎 Resultados</h3>'+(d.items.map(x=>`<p><b>${esc(x.module)}:</b> ${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||'')}</p>`).join('')||'Nada encontrado.')+'</div>'}
+async function notificacoes(){let d=await api('/api/dashboard3');alert(`Prazos vencidos: ${d.prazos_vencidos.length}\nPrazos em 24h: ${d.prazos_24h.length}\nAudiências da semana: ${d.audiencias_semana.length}\nInadimplentes: ${d.inadimplentes.length}`)}
+async function abrir(m){mod=m;editId=null;document.body.classList.remove('menuaberto');
+document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
+try{
+if(m=='dashboard'){let d=await api('/api/dashboard3');sino.textContent=(d.prazos_vencidos.length+d.prazos_24h.length)?' ('+(d.prazos_vencidos.length+d.prazos_24h.length)+')':'';
+let cards=[['⚖️ Processos ativos',d.processos_ativos,'processos'],['Encerrados',d.encerrados,'processos'],['⏰ Prazos vencidos',d.prazos_vencidos.length,'agenda'],['Prazos em 24h',d.prazos_24h.length,'agenda'],['Audiências da semana',d.audiencias_semana.length,'agenda'],['👥 Clientes',d.clientes,'clientes'],['📄 Documentos',d.documentos,'documentos'],['📎 Anexos',d.anexos,'processos'],['🤝 Atendimentos',d.atendimentos,'atendimentos'],['📰 Publicações',d.publicacoes,'publicacoes'],['✅ Tarefas pendentes',d.tarefas_pendentes.length,'agenda'],['💰 A receber',brl(d.receber),'financeiro'],['Recebido',brl(d.recebido),'financeiro'],['Inadimplentes',d.inadimplentes.length,'financeiro']];
+conteudo.innerHTML=`<div class="grid">${cards.map(c=>`<div class="card click" onclick="abrir('${c[2]}')"><div class="num">${esc(c[1])}</div>${c[0]}</div>`).join('')}</div>
+<div class="card"><h3>📅 Agenda de hoje</h3>${d.compromissos_hoje.map(x=>`<p>${esc(x.hora||'')} — ${esc(x.titulo)}</p>`).join('')||'Sem compromissos hoje.'}
+<h3>⏰ Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>${dbr(x.data)} — ${esc(x.titulo)}</p>`).join('')||'Nenhum prazo cadastrado.'}
+<h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${esc(k)} <span style="display:inline-block;background:var(--gold);height:14px;width:${Math.min(v*30,300)}px"></span> ${v}</p>`).join('')||'Sem processos.'}</div>`;return}
+if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho com revisão</h3>
+<p class="mut">Provedor externo de IA: só com credencial oficial configurada em Configurações. Sem isso, rascunho local estruturado, sem jurisprudência inventada.</p>
+<input id="iaTipo" placeholder="Tipo (petição, contestação, recurso, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
+<textarea id="iaFatos" placeholder="Fatos"></textarea><textarea id="iaPedido" placeholder="Pedido"></textarea>
+<button class="gold" onclick="gerarIa()">Gerar rascunho</button> <button onclick="baixarTexto()">⬇ Baixar texto</button><pre id="iaOut"></pre></div>`;return}
+if(m=='integracoes'){let d=await api('/api/integracoes');let seg=await api('/api/seguranca');
+conteudo.innerHTML='<div class="card"><h3>🔌 Integrações — status real, só credenciais oficiais</h3><p class="mut">Nenhuma integração é fingida: conectada só após validação oficial.</p>'+
+d.items.map((x,i)=>`<p><b>${esc(x.name)}</b> — ${esc(x.status)}<input id="intId${i}" placeholder="Identificador" value="${esc(x.identifier||'')}">
+<input id="intCred${i}" type="password" placeholder="Credencial/token (só dentro do sistema)"><button class="sm" onclick="salvarInt('${esc(x.name)}',${i})">Salvar</button></p>`).join('')+
+`<hr><h3>🔐 Segurança</h3><p>${esc(seg.orientacao)}</p><p class="mut">ADMIN_PASSWORD configurada: ${seg.admin_password_configurada?'sim':'não'} · SECRET_KEY própria: ${seg.secret_configurada?'sim':'não'}</p></div>`;return}
+if(m=='usuarios'){let d=await api('/api/usuarios');conteudo.innerHTML=`<div class="card"><h3>👨‍⚖️ Equipe e permissões</h3>
+${d.items.map(x=>`<p>${esc(x.nome||'')} — ${esc(x.email)} — <b>${esc(x.papel)}</b> ${x.ativo?'':'· bloqueado'}</p>`).join('')}
+<input id="unome" placeholder="Nome"><input id="uemail" placeholder="E-mail"><input id="usenha" type="password" placeholder="Senha">
+<select id="upapel">${d.papeis.map(x=>`<option>${esc(x)}</option>`).join('')}</select><button class="gold" onclick="criarUsuario()">Criar usuário</button></div>`;return}
+if(m=='calculadoras'){conteudo.innerHTML=`<div class="card"><h3>🧮 Calculadoras jurídicas</h3>
+<h4>Prazo processual</h4><input id="pzIni" type="date"><input id="pzDias" type="number" value="15"><input id="pzFer" placeholder="Feriados AAAA-MM-DD separados por vírgula"><button class="gold" onclick="calcPrazo()">Calcular prazo</button><pre id="pzOut"></pre>
+<h4>Juros / atualização</h4><input id="cjValor" placeholder="Valor (ex.: 1.000,00)"><input id="cjTaxa" placeholder="Taxa % ao mês"><input id="cjMeses" placeholder="Meses">
+<button onclick="calc('juros_simples')">Juros simples</button> <button onclick="calc('juros_compostos')">Juros compostos</button><pre id="cjOut"></pre>
+<h4>Trabalhista / previdenciário / família</h4><input id="ctSal" placeholder="Salário"><input id="ctMeses" placeholder="Meses"><input id="ctPct" placeholder="% (pensão/honorários)">
+<button onclick="calc2('fgts')">FGTS</button> <button onclick="calc2('ferias')">Férias + 1/3</button> <button onclick="calc2('decimo_terceiro')">13º proporcional</button> <button onclick="calc2('pensao')">Pensão %</button> <button onclick="calc2('honorarios')">Honorários %</button><pre id="ctOut"></pre>
+<h4>Execução penal</h4><input id="cpPena" placeholder="Pena total (anos)"><input id="cpCumprido" placeholder="Cumprido/detraído (meses)"><input id="cpPct" placeholder="% do marco de progressão">
+<button onclick="calc3('detracao')">Detração/restante</button> <button onclick="calc3('progressao')">Estimativa de progressão</button><pre id="cpOut"></pre>
+<p class="mut">Toda calculadora mostra a memória. Índices e regras oficiais devem ser conferidos na fonte pelo advogado.</p></div>`;return}
+if(m=='relatorios'){conteudo.innerHTML=`<div class="card"><h3>📊 Relatórios profissionais</h3>
+<select id="relTipo">${['processos','clientes','agenda','financeiro','atendimentos','publicacoes','documentos'].map(t=>`<option>${t}</option>`).join('')}</select>
+<button class="gold" onclick="relatorio()">Gerar relatório</button> <button onclick="baixarCsv()">⬇ Excel/CSV geral</button>
+<div id="relOut"></div></div>`;return}
+let d=await api('/api/registros/'+m);cache[m]=d.items;
+let form=`<div class="card"><h3>${esc(MODS.find(x=>x[0]==m)[1])}</h3>
+${CAMPOS[m].map(c=>c=='etapa'?`<select id="f_etapa">${ETAPAS.map(e=>`<option>${e}</option>`).join('')}</select>`:`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
+<button class="gold" onclick="criar()">＋ Adicionar</button> <span id="editInfo" class="mut"></span></div>`;
+if(m=='atendimentos'){conteudo.innerHTML=form+`<div class="kanban">${ETAPAS.map(e=>`<div class="col" ondragover="event.preventDefault()" ondrop="soltar(event,'${e}')"><b>${e}</b>
+${d.items.filter(x=>(x.etapa||'Novo contato')==e).map(x=>`<div class="kcard" draggable="true" ondragstart="event.dataTransfer.setData('text',${x.id})"><b>${esc(x.nome||'')}</b><br><span class="mut">${esc(x.origem||'')} ${esc(x.whatsapp||'')}</span><br>
+<button class="sm" onclick="converter(${x.id})">Converter em cliente</button> <button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></div>`).join('')}</div>`).join('')}</div>`;return}
+conteudo.innerHTML=form+d.items.map(x=>`<div class="card">
+<b>${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||x.assunto||('#'+x.id))}</b>
+${Object.entries(x).filter(([k])=>!['portal_token','id','module'].includes(k)).map(([k,v])=>`<br><span class="mut">${esc(k.replaceAll('_',' '))}:</span> ${esc(k=='data'||k=='vencimento'?dbr(v):v)}`).join('')}
+<br><span class="noprint">${m=='processos'?`<button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button> `:''}
+${x.portal_token?`<button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Copiar link do portal</button> `:''}
+<button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></span></div>`).join('');
+}catch(e){conteudo.innerHTML='<div class="card">⚠️ '+esc(e.message)+'</div>'}}
+async function criar(){let data={};CAMPOS[mod].forEach(c=>data[c]=document.getElementById('f_'+c).value);
+try{if(editId)await api(`/api/registros/${mod}/${editId}`,'PATCH',{data});else await api('/api/registros/'+mod,'POST',{data});abrir(mod)}catch(e){alert(e.message)}}
+function editar(id){let x=(cache[mod]||[]).find(i=>i.id==id);if(!x)return;editId=id;CAMPOS[mod].forEach(c=>{let el=document.getElementById('f_'+c);if(el)el.value=x[c]||''});
+editInfo.textContent='Editando registro #'+id+' — toque em Adicionar para salvar.';window.scrollTo(0,0)}
+async function excluir(id){if(!confirm('Excluir este registro?'))return;await api(`/api/registros/${mod}/${id}`,'DELETE');abrir(mod)}
+async function soltar(ev,etapa){let id=ev.dataTransfer.getData('text');await api(`/api/registros/atendimentos/${id}`,'PATCH',{data:{etapa}});abrir('atendimentos')}
+async function converter(id){await api(`/api/atendimentos/${id}/converter`,'POST',{});alert('Cliente criado e atendimento movido para Cliente ativo.');abrir('atendimentos')}
+async function abrirProcesso(id){procAtual=await api('/api/processos/'+id);abaProc='resumo';renderProcesso()}
+function renderProcesso(){let d=procAtual,p=d.processo;
+let abas=[['resumo','Resumo'],['dados','Dados'],['timeline','Linha do tempo'],['movimentacoes','Movimentações'],['publicacoes','Publicações'],['documentos','Documentos/Anexos'],['agenda','Prazos/Audiências'],['financeiro','Financeiro'],['tarefas','Tarefas'],['ia','IA']];
+let corpo='';
+if(abaProc=='resumo')corpo=`<p><b>Cliente:</b> ${esc(p.cliente||'')} · <b>Parte contrária:</b> ${esc(p.parte_contraria||'')}</p><p><b>Área:</b> ${esc(p.area||'')} · <b>Fase:</b> ${esc(p.fase||'')} · <b>Status:</b> ${esc(p.status||'')}</p><p><b>Valor da causa:</b> ${esc(p.valor_causa||'')}</p><button onclick="window.print()">🖨️ Imprimir resumo</button>`;
+else if(abaProc=='dados')corpo=Object.entries(p).filter(([k])=>!['id','module'].includes(k)).map(([k,v])=>`<p><span class="mut">${esc(k.replaceAll('_',' '))}:</span> ${esc(v)}</p>`).join('');
+else if(abaProc=='timeline')corpo=d.timeline.map(x=>`<p>📌 <b>${dbr(x.data)}</b> — ${esc(x.titulo)}<br><span class="mut">${esc(x.detalhe||'')}</span></p>`).join('')||'Sem eventos. Cadastre movimentações.';
+else if(abaProc=='documentos')corpo=(d.documentos.map(x=>`<p>📄 <b>${esc(x.titulo||'')}</b><br>${esc(x.conteudo||'')}</p>`).join('')||'')+
+d.anexos.map(x=>`<p>📎 ${esc(x.nome)} (${Math.round((x.tamanho||0)/1024)} KB) <button class="sm" onclick="baixarAnexo(${x.id},'${esc(x.nome)}')">Baixar</button></p>`).join('')+
+`<hr><input type="file" id="anexoFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt"><button class="gold" onclick="enviarAnexo(${p.id})">Enviar anexo</button>`;
+else if(abaProc=='ia')corpo=`<p class="mut">Use a aba Inteligência artificial para gerar rascunho com os fatos deste processo. Revisão do advogado obrigatória.</p><button class="gold" onclick="abrir('ia')">Abrir IA jurídica</button>`;
+else{let items=d[abaProc]||[];corpo=items.map(x=>`<p>${Object.entries(x).filter(([k])=>!['id','module','processo_id'].includes(k)).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</p>`).join('')||'Nenhum registro ligado a este processo.';
+corpo+=`<hr><input id="novoTitulo" placeholder="Título/descrição"><input id="novoData" type="date"><button class="gold" onclick="addRel('${abaProc}',${p.id})">＋ Adicionar</button>`}
+conteudo.innerHTML=`<div class="card"><button class="ghost sm" onclick="abrir('processos')">← Voltar</button>
+<h3>⚖️ ${esc(p.numero_cnj||'Processo #'+p.id)}</h3><p class="mut">${esc(p.tribunal||'')} ${esc(p.comarca||'')} ${esc(p.vara||'')}</p>
+<div class="tabs">${abas.map(a=>`<button class="${abaProc==a[0]?'on':''}" onclick="abaProc='${a[0]}';renderProcesso()">${a[1]}</button>`).join('')}</div>${corpo}</div>`}
+async function addRel(m,pid){let data={processo_id:pid,titulo:novoTitulo.value,descricao:novoTitulo.value,data:novoData.value,tipo:m=='agenda'?'prazo':''};
+await api('/api/registros/'+m,'POST',{data});abrirProcesso(pid)}
+async function enviarAnexo(pid){let f=anexoFile.files[0];if(!f)return alert('Escolha o arquivo.');
+let buf=new Uint8Array(await f.arrayBuffer()),bin='';buf.forEach(b=>bin+=String.fromCharCode(b));
+try{await api('/api/anexos','POST',{processo_id:pid,nome:f.name,tipo:f.type,conteudo_b64:btoa(bin)});abrirProcesso(pid)}catch(e){alert(e.message)}}
+async function baixarAnexo(id,nome){let r=await fetch('/api/anexos/'+id+'/baixar',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();
+let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=nome;a.click()}
 async function gerarIa(){let d=await api('/api/ia/minuta','POST',{tipo:iaTipo.value,assunto:iaAssunto.value,fatos:iaFatos.value,pedido:iaPedido.value});iaOut.textContent=d.rascunho+'\n'+d.aviso}
+function baixarTexto(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([iaOut.textContent],{type:'text/plain'}));a.download='rascunho-juridico.txt';a.click()}
 async function salvarInt(nome,i){let d=await api('/api/integracoes','PUT',{name:nome,identifier:document.getElementById('intId'+i).value,credentials:document.getElementById('intCred'+i).value});alert(d.status);abrir('integracoes')}
-async function criarUsuario(){await api('/api/usuarios','POST',{nome:unome.value,email:uemail.value,senha:usenha.value,papel:upapel.value});abrir('usuarios')}
+async function criarUsuario(){try{await api('/api/usuarios','POST',{nome:unome.value,email:uemail.value,senha:usenha.value,papel:upapel.value});abrir('usuarios')}catch(e){alert(e.message)}}
+const num=v=>parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0;
+async function calcPrazo(){let d=await api('/api/calculadora-prazo','POST',{inicio:pzIni.value,dias:+pzDias.value,uteis:true,feriados:pzFer.value.split(',').map(x=>x.trim()).filter(Boolean)});
+pzOut.textContent='Vencimento: '+dbr(d.vencimento)+'\n'+d.memoria.join('\n')+'\n'+d.aviso}
+async function calc(tipo){let d=await api('/api/calculadora','POST',{tipo,valor:num(cjValor.value),taxa:num(cjTaxa.value),meses:num(cjMeses.value)});
+cjOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)+'\n'+d.aviso}
+async function calc2(tipo){let d=await api('/api/calculadora','POST',{tipo,salario:num(ctSal.value),meses:num(ctMeses.value),percentual:num(ctPct.value),valor:num(ctSal.value)});
+ctOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)}
+async function calc3(tipo){let d=await api('/api/calculadora','POST',{tipo,pena_anos:num(cpPena.value),cumprido_meses:num(cpCumprido.value),percentual:num(cpPct.value)});
+cpOut.textContent=d.memoria.join('\n')+'\nResultado: '+d.resultado+' meses\n'+d.aviso}
+async function relatorio(){let t=relTipo.value,d=await api('/api/relatorio/'+t);
+relOut.innerHTML=`<hr><h3>ADVOCACIA PRO — Relatório de ${esc(t)}</h3><p class="mut">Emitido em ${new Date().toLocaleString('pt-BR')} · ${d.total_registros} registro(s)${d.total_valor?' · Total '+brl(d.total_valor):''}</p>
+<table><tr><th>Registro</th><th>Detalhes</th></tr>${d.items.map(x=>`<tr><td>${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||('#'+x.id))}</td><td>${Object.entries(x).filter(([k])=>!['id','module'].includes(k)).map(([k,v])=>esc(k)+': '+esc(v)).join(' · ')}</td></tr>`).join('')}</table>
+<button class="noprint" onclick="window.print()">🖨️ Imprimir / PDF A4</button>`}
+async function baixarCsv(){let r=await fetch('/api/relatorio.csv',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();
+let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='advocacia-pro-relatorio.csv';a.click()}
 function toggleChat(){chat.style.display=chat.style.display=='block'?'none':'block'}
-async function carregarChat(){let d=await api('/api/minha-ideia');msgs.innerHTML=d.items.map(x=>`<div class="bolha ${x.sender=='rafael'?'r':''}"><b>${x.sender=='rafael'?'Rafael':'Você'}:</b> ${x.texto}</div>`).join('')}
-async function enviarIdeia(){let d=await api('/api/minha-ideia','POST',{texto:ideiaTxt.value});ideiaTxt.value='';if(d.theme)document.body.className=d.theme;carregarChat()}
+async function carregarChat(){let d=await api('/api/minha-ideia');msgs.innerHTML=d.items.map(x=>`<div class="bolha ${x.sender=='rafael'?'r':''}"><b>${x.sender=='rafael'?'Rafael':'Você'}:</b> ${esc(x.texto)}</div>`).join('')}
+async function enviarIdeia(){if(!ideiaTxt.value.trim())return;let d=await api('/api/minha-ideia','POST',{texto:ideiaTxt.value});ideiaTxt.value='';
+if(d.theme)document.body.className=d.theme;carregarChat()}
 function falar(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('Microfone não disponível neste navegador. Digite sua ideia.');
 let r=new R();r.lang='pt-BR';r.onresult=e=>ideiaTxt.value=e.results[0][0].transcript;r.start()}
 if(tok)api('/api/me').then(d=>salvar({...d,token:tok})).catch(()=>{});
 </script></body></html>
-<script>
-async function calcPrazo(){let d=await api('/api/calculadora-prazo','POST',{inicio:pzIni.value,dias:+pzDias.value,uteis:true,feriados:pzFer.value.split(',').map(x=>x.trim()).filter(Boolean)});pzOut.textContent='Vencimento: '+d.vencimento+'\n'+d.memoria.join('\n')+'\n'+d.aviso}
-function calcJuros(){let v=parseFloat(cjValor.value.replace(',','.')),t=parseFloat(cjTaxa.value.replace(',','.'))/100,m=+cjMeses.value;cjOut.textContent=`Memória: ${v} × (1+${t})^${m} = R$ ${(v*Math.pow(1+t,m)).toFixed(2)} (juros compostos; confira índice oficial aplicável)`}
-async function baixarCsv(){let r=await fetch('/api/relatorio.csv',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='advocacia-pro-relatorio.csv';a.click()}
-</script>

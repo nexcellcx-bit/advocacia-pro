@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="2.0.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="3.0.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -21,7 +21,7 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte"}
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas"}
 ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
 INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
 def now():return datetime.now(timezone.utc)
@@ -47,7 +47,9 @@ with engine.begin() as c:
  try:c.execute(text("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT ''"))
  except Exception:pass
 with Session() as s:
- if not s.query(User).filter_by(username="admin").first():s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(os.environ.get("ADMIN_PASSWORD","admin123")),role="Administrador",tenant_id=0))
+ if not s.query(User).filter_by(username="admin").first():
+  _ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
+  if _ap:s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(_ap),role="Administrador",tenant_id=0))
  s.commit()
 app=FastAPI(title="ADVOCACIA PRO");attempts=defaultdict(list)
 def _aware(dt):return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
@@ -293,3 +295,114 @@ def permissoes(b:PermIn,authorization:str|None=Header(None)):
   u=s.query(User).filter_by(id=b.user_id).first()
   if not u or (p["role"]!="Administrador" and u.tenant_id!=p["tenant_id"]):raise HTTPException(404,"Usuário não encontrado")
   u.permissions=json.dumps(b.permissoes,ensure_ascii=False);s.commit();return {"ok":True}
+
+# ---- Etapa 3.0 ----
+from fastapi.responses import Response
+class CalcIn(BaseModel):
+ tipo:str;valor:float=0;taxa:float=0;meses:float=0;salario:float=0;anos:float=0;percentual:float=0;pena_anos:float=0;cumprido_meses:float=0
+class AnexoIn(BaseModel):processo_id:int=0;nome:str;tipo:str="application/octet-stream";conteudo_b64:str
+@app.get("/api/dashboard3")
+def dashboard3(authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);hoje=date.today();amanha=(hoje+timedelta(days=1)).isoformat();semana=(hoje+timedelta(days=7)).isoformat();h=hoje.isoformat()
+ with Session() as s:
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid).all()];by=lambda m:[x for x in rows if x["module"]==m]
+  proc,fin,ag=by("processos"),by("financeiro"),by("agenda");areas={}
+  for x in proc:areas[x.get("area") or "Sem área"]=areas.get(x.get("area") or "Sem área",0)+1
+  prazos=[x for x in ag if x.get("tipo")=="prazo"]
+  return {"versao":VERSAO,"processos_ativos":len([x for x in proc if x.get("status") not in ("encerrado","arquivado")]),"encerrados":len([x for x in proc if x.get("status") in ("encerrado","arquivado")]),
+  "clientes":len(by("clientes")),"documentos":len(by("documentos"))+len(by("modelos")),"anexos":len(by("anexos")),"atendimentos":len(by("atendimentos")),"publicacoes":len(by("publicacoes")),"movimentacoes":len(by("movimentacoes")),
+  "tarefas_pendentes":[x for x in by("tarefas") if x.get("status")!="concluída"],"areas":areas,
+  "prazos_vencidos":[x for x in prazos if str(x.get("data",""))<h and x.get("status")!="concluído"],
+  "prazos_24h":[x for x in prazos if h<=str(x.get("data",""))<=amanha and x.get("status")!="concluído"],
+  "prazos_proximos":sorted([x for x in prazos if str(x.get("data",""))>=h],key=lambda x:x.get("data",""))[:8],
+  "audiencias_semana":sorted([x for x in ag if x.get("tipo")=="audiência" and h<=str(x.get("data",""))<=semana],key=lambda x:x.get("data","")),
+  "compromissos_hoje":[x for x in ag if x.get("data")==h],
+  "recebido":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="receber" and x.get("status")=="pago"),
+  "receber":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="receber" and x.get("status")!="pago"),
+  "pagar":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="pagar" and x.get("status")!="pago"),
+  "inadimplentes":[x for x in fin if x.get("tipo")=="receber" and x.get("status")!="pago" and str(x.get("vencimento",""))<h]}
+@app.get("/api/processos/{pid}")
+def processo_detalhe(pid:int,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=pid,tenant_id=tid,module="processos").first()
+  if not r:raise HTTPException(404,"Processo não encontrado")
+  proc=rec(r);rows=[rec(x) for x in s.query(Record).filter_by(tenant_id=tid).all()]
+  def ligado(x):
+   return str(x.get("processo_id") or "")==str(pid) or (proc.get("numero_cnj") and x.get("processo")==proc["numero_cnj"]) or (x.get("processo") and str(pid)==str(x.get("processo")))
+  rel={m:[x for x in rows if x["module"]==m and ligado(x)] for m in ("movimentacoes","publicacoes","documentos","agenda","financeiro","tarefas")}
+  anexos=[{k:v for k,v in x.items() if k!="conteudo_b64"} for x in rows if x["module"]=="anexos" and ligado(x)]
+  timeline=[]
+  for m in ("movimentacoes","publicacoes","agenda"):
+   for x in rel[m]:timeline.append({"data":x.get("data") or x.get("vencimento") or "","tipo":m,"titulo":x.get("titulo") or x.get("resumo") or x.get("descricao") or m,"detalhe":x.get("descricao") or x.get("resumo") or ""})
+  if proc.get("data_distribuicao"):timeline.append({"data":proc["data_distribuicao"],"tipo":"distribuição","titulo":"Distribuição do processo","detalhe":proc.get("tribunal","")})
+  timeline.sort(key=lambda x:str(x["data"]))
+  return {"processo":proc,**rel,"anexos":anexos,"timeline":timeline}
+@app.post("/api/anexos",status_code=201)
+def anexo_criar(b:AnexoIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ try:raw=base64.b64decode(b.conteudo_b64,validate=True)
+ except Exception:raise HTTPException(400,"Arquivo inválido.")
+ if len(raw)>5*1024*1024:raise HTTPException(400,"Arquivo maior que 5 MB.")
+ if not re.search(r"\.(pdf|png|jpe?g|webp|docx?|xlsx?|txt)$",b.nome.lower()):raise HTTPException(400,"Envie PDF, imagem, Word, Excel ou texto.")
+ d={"processo_id":b.processo_id,"nome":b.nome,"tipo":b.tipo,"tamanho":len(raw),"conteudo_b64":b.conteudo_b64}
+ with Session() as s:
+  r=Record(tenant_id=tenant(p),module="anexos",data=json.dumps(d,ensure_ascii=False));s.add(r);s.commit()
+  return {"id":r.id,"nome":b.nome,"tamanho":len(raw)}
+@app.get("/api/anexos/{aid}/baixar")
+def anexo_baixar(aid:int,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=aid,tenant_id=tenant(p),module="anexos").first()
+  if not r:raise HTTPException(404,"Anexo não encontrado")
+  d=json.loads(r.data);raw=base64.b64decode(d["conteudo_b64"])
+  return Response(raw,media_type=d.get("tipo") or "application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{d.get("nome","anexo")}"'})
+@app.post("/api/atendimentos/{aid}/converter",status_code=201)
+def converter(aid:int,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=aid,tenant_id=tid,module="atendimentos").first()
+  if not r:raise HTTPException(404,"Atendimento não encontrado")
+  d=json.loads(r.data);nome=d.get("nome","")
+  if not nome:raise HTTPException(400,"Atendimento sem nome.")
+  cli=Record(tenant_id=tid,module="clientes",data=json.dumps({"nome":nome,"whatsapp":d.get("whatsapp",""),"origem":d.get("origem",""),"portal_token":secrets.token_urlsafe(18)},ensure_ascii=False))
+  s.add(cli);d["etapa"]="Cliente ativo";r.data=json.dumps(d,ensure_ascii=False);s.commit();return rec(cli)
+@app.post("/api/calculadora")
+def calculadora(b:CalcIn,authorization:str|None=Header(None)):
+ auth(authorization);mem=[];res=0
+ if b.tipo=="juros_simples":
+  juros=b.valor*(b.taxa/100)*b.meses;res=b.valor+juros;mem=[f"Juros simples: {b.valor:.2f} × {b.taxa}% × {b.meses} meses = {juros:.2f}",f"Total: {res:.2f}"]
+ elif b.tipo=="juros_compostos":
+  res=b.valor*((1+b.taxa/100)**b.meses);mem=[f"Juros compostos: {b.valor:.2f} × (1+{b.taxa/100})^{b.meses} = {res:.2f}"]
+ elif b.tipo=="honorarios":
+  res=b.valor*b.percentual/100;mem=[f"{b.valor:.2f} × {b.percentual}% = {res:.2f}"]
+ elif b.tipo=="fgts":
+  res=b.salario*0.08*b.meses;mem=[f"FGTS estimado: salário {b.salario:.2f} × 8% × {b.meses} meses = {res:.2f} (sem multa/juros; conferir extrato oficial)"]
+ elif b.tipo=="ferias":
+  res=b.salario+b.salario/3;mem=[f"Férias + 1/3: {b.salario:.2f} + {b.salario/3:.2f} = {res:.2f}"]
+ elif b.tipo=="decimo_terceiro":
+  res=b.salario*b.meses/12;mem=[f"13º proporcional: {b.salario:.2f} × {b.meses}/12 = {res:.2f}"]
+ elif b.tipo=="pensao":
+  res=b.salario*b.percentual/100;mem=[f"Pensão estimada: {b.salario:.2f} × {b.percentual}% = {res:.2f}"]
+ elif b.tipo=="tempo_contribuicao":
+  res=b.anos*12+b.meses;mem=[f"Tempo: {b.anos} anos e {b.meses} meses = {res:.0f} meses (conferir CNIS)"]
+ elif b.tipo=="detracao":
+  total=b.pena_anos*12;restante=max(total-b.cumprido_meses,0);res=restante;mem=[f"Pena total {total:.0f} meses − cumprido/detraído {b.cumprido_meses:.0f} = restante {restante:.0f} meses"]
+ elif b.tipo=="progressao":
+  total=b.pena_anos*12;res=total*b.percentual/100;mem=[f"Estimativa: {total:.0f} meses × {b.percentual}% = {res:.1f} meses para o marco informado (regra depende do crime/data; revisão obrigatória)"]
+ else:raise HTTPException(400,"Calculadora inválida")
+ return {"resultado":round(res,2),"memoria":mem,"aviso":"Memória de cálculo para conferência do advogado; índices/regras oficiais devem ser conferidos na fonte."}
+@app.get("/api/relatorio/{tipo}")
+def relatorio_tipo(tipo:str,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if tipo not in MODULES:raise HTTPException(404,"Relatório inválido")
+ with Session() as s:
+  items=[rec(r) for r in s.query(Record).filter_by(tenant_id=tenant(p),module=tipo).all()]
+  for x in items:x.pop("portal_token",None);x.pop("conteudo_b64",None)
+  total=sum(float(x.get("valor") or 0) for x in items)
+  return {"tipo":tipo,"emitido_em":now().isoformat(),"total_registros":len(items),"total_valor":total,"items":items}
+@app.get("/api/seguranca")
+def seguranca(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ return {"versao":VERSAO,"admin_password_configurada":bool(os.environ.get("ADMIN_PASSWORD")),"secret_configurada":bool(os.environ.get("SECRET_KEY")),
+ "orientacao":"Produção: defina ADMIN_PASSWORD forte e SECRET_KEY própria no Render, torne o repositório privado e troque qualquer senha padrão. Nunca envie senhas pelo chat."}
