@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v3.1.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.0.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -70,14 +70,19 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">OK — enviar</button></section>
 <script>
 let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
-const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
+const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
 const CAMPOS={processos:['numero_cnj','cliente','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
-clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','endereco','whatsapp','email','representante','observacao'],
-agenda:['titulo','tipo','data','hora','processo','responsavel','status'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','processo','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
+agenda:['titulo','tipo','data','hora','cliente','processo','responsavel','prioridade','status'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
+const mascaraTel=v=>{let d=String(v||'').replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);d=d.slice(0,11);
+if(d.length<=2)return d?'('+d:'';if(d.length<=6)return '('+d.slice(0,2)+') '+d.slice(2);if(d.length<=10)return '('+d.slice(0,2)+') '+d.slice(2,6)+'-'+d.slice(6);
+return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7)};
+document.addEventListener('input',e=>{let id=(e.target.id||'').toLowerCase(),ph=(e.target.placeholder||'').toLowerCase();
+if(/whats|telefone|celular|fone/.test(id+' '+ph))e.target.value=mascaraTel(e.target.value)});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
 const dbr=s=>{if(!s)return'';let p=String(s).slice(0,10).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:s};
@@ -134,9 +139,25 @@ if(m=='relatorios'){conteudo.innerHTML=`<div class="card"><h3>📊 Relatórios p
 <select id="relTipo">${['processos','clientes','agenda','financeiro','atendimentos','publicacoes','documentos'].map(t=>`<option>${t}</option>`).join('')}</select>
 <button class="gold" onclick="relatorio()">Gerar relatório</button> <button onclick="baixarCsv()">⬇ Excel/CSV geral</button>
 <div id="relOut"></div></div>`;return}
+if(m=='modelos'){let lib=await api('/api/modelos-biblioteca');let cli=await api('/api/registros/clientes');cache.clientes=cli.items;
+conteudo.innerHTML=`<div class="card"><h3>📚 Biblioteca de modelos</h3><p class="mut">Preenche com dados do cliente. Revisão do advogado obrigatória.</p>
+<select id="modSel">${lib.items.map(x=>`<option value="${x.id}">${esc(x.titulo)}</option>`).join('')}</select>
+<select id="modCli"><option value="">Sem cliente</option>${cli.items.map(x=>`<option value="${x.id}">${esc(x.nome||'')}</option>`).join('')}</select>
+<button class="gold" onclick="preencherModelo()">Preencher modelo</button> <button onclick="baixarModelo()">⬇ Baixar texto</button><pre id="modOut"></pre></div>`;return}
 let d=await api('/api/registros/'+m);cache[m]=d.items;
+if(m=='clientes'){let procs=await api('/api/registros/processos');let fins=await api('/api/registros/financeiro');
+conteudo.innerHTML=`<div class="card"><h3>👥 Clientes</h3><button class="gold" onclick="document.getElementById('formCli').classList.toggle('hidden')">＋ Adicionar cliente</button>
+<input id="buscaCli" placeholder="Pesquisar nome, CPF/CNPJ ou processo" oninput="filtrarClientes()">
+<div id="formCli" class="hidden">${CAMPOS.clientes.map(c=>`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
+<button onclick="buscarCep()">Buscar CEP</button> <button class="gold" onclick="criar()">Salvar cliente</button> <span id="editInfo" class="mut"></span></div></div>
+<div id="listaCli">${d.items.map(x=>{let ps=procs.items.filter(pr=>pr.cliente==x.nome||String(pr.cliente_id||'')==String(x.id));
+let aberto=fins.items.filter(f=>f.cliente==x.nome&&f.tipo=='receber'&&f.status!='pago').reduce((a,f)=>a+Number(f.valor||0),0);
+return `<div class="card cliCard" data-busca="${esc((x.nome+' '+x.documento+' '+ps.map(pr=>pr.numero_cnj).join(' ')).toLowerCase())}">
+<b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')}<br><span class="mut">${ps.length} processo(s) · a receber ${brl(aberto)} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</span>
+<br><button class="sm gold" onclick="abrirCliente(${x.id})">Abrir central</button> <button class="sm ghost" onclick="document.getElementById('formCli').classList.remove('hidden');editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button>
+${x.portal_token?` <button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Portal</button>`:''}</div>`}).join('')||'<div class="card">Nenhum cliente cadastrado.</div>'}</div>`;return}
 if(m=='agenda'){let grupos={};d.items.forEach(x=>{(grupos[String(x.data||'sem data').slice(0,7)]=grupos[String(x.data||'sem data').slice(0,7)]||[]).push(x)});
-conteudo.innerHTML='<div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3><p class="mut">Audiências, prazos, reuniões e tarefas. Alertas por WhatsApp/e-mail só com integração oficial configurada.</p>'+
+conteudo.innerHTML=`<div class="card"><h3>📅 Novo compromisso</h3>${CAMPOS.agenda.map(c=>`<input id="f_${c}" placeholder="${c}">`).join('')}<button class="gold" onclick="criar()">＋ Novo compromisso</button> <span id="editInfo"></span></div>`+'<div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3><p class="mut">Audiências, prazos, reuniões e tarefas. Alertas por WhatsApp/e-mail só com integração oficial configurada.</p>'+
 Object.entries(grupos).sort().map(([mes,items])=>'<h4>'+esc(mes)+'</h4>'+items.sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(x=>'<p><b>'+dbr(x.data)+' '+esc(x.hora||'')+'</b> — '+esc(x.titulo||'')+' <span class="mut">('+esc(x.tipo||'')+' · '+esc(x.status||'')+')</span></p>').join('')).join('')+'</div>';return}
 let form=`<div class="card"><h3>${esc(MODS.find(x=>x[0]==m)[1])}</h3>
 ${CAMPOS[m].map(c=>c=='etapa'?`<select id="f_etapa">${ETAPAS.map(e=>`<option>${e}</option>`).join('')}</select>`:`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
@@ -215,5 +236,26 @@ let r=await api('/api/backup/restaurar','POST',{registros:d.registros||[]});aler
 async function verAuditoria(){let d=await api('/api/auditoria');auditOut.innerHTML=d.items.map(x=>'<p>'+esc(x.criada_em)+' — <b>'+esc(x.acao)+'</b> '+esc(x.detalhe||'')+'</p>').join('')||'Sem registros.'}
 async function calc4(tipo){let d=await api('/api/calculadora','POST',{tipo,salario:num(cxSal.value),dias:num(cxDias.value),meses:num(cxMeses.value),percentual:num(cxPct.value),valor:num(cxValor.value),indice:num(cxIndice.value),horas:num(cxHoras.value)});
 cxOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)+'\n'+d.aviso}
+function filtrarClientes(){let q=buscaCli.value.toLowerCase();document.querySelectorAll('.cliCard').forEach(c=>c.style.display=c.dataset.busca.includes(q)?'':'none')}
+async function buscarCep(){let cep=document.getElementById('f_cep').value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
+try{let r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');let d=await r.json();if(d.erro)throw Error('CEP não encontrado');
+document.getElementById('f_endereco').value=[d.logradouro,d.bairro,d.localidade+'/'+d.uf].filter(Boolean).join(', ')}catch(e){alert(e.message)}}
+let cliAtual=null,abaCli='resumo';
+async function abrirCliente(id){cliAtual=await api('/api/clientes/'+id+'/central');abaCli='resumo';renderCliente()}
+function renderCliente(){let d=cliAtual,c=d.cliente;
+let abas=[['resumo','Visão geral'],['dados','Dados'],['processos','Processos'],['movimentacoes','Movimentações'],['documentos','Documentos'],['contratos','Contratos/Procurações'],['financeiro','Honorários'],['agenda','Prazos/Audiências'],['atendimentos','Atendimento'],['execucao_penal','Execução penal'],['ia','IA'],['historico','Histórico']];
+let corpo='';
+if(abaCli=='resumo')corpo=`<div class="grid"><div class="card"><div class="num">${d.resumo.processos_ativos}</div>Processos ativos</div><div class="card"><div class="num">${d.resumo.encerrados}</div>Encerrados</div><div class="card"><div class="num">${brl(d.resumo.a_receber)}</div>A receber</div></div>
+<h4>Próximos compromissos</h4>${d.resumo.proximos_compromissos.map(x=>'<p>'+dbr(x.data)+' — '+esc(x.titulo||'')+'</p>').join('')||'Nenhum.'}`;
+else if(abaCli=='dados')corpo=Object.entries(c).filter(([k])=>!['id','module'].includes(k)).map(([k,v])=>`<p><span class="mut">${esc(k.replaceAll('_',' '))}:</span> ${esc(/whats|telefone/.test(k)?mascaraTel(v):v)}</p>`).join('');
+else if(abaCli=='ia')corpo='<p class="mut">IA com revisão do advogado, sem jurisprudência inventada.</p><button class="gold" onclick="abrir(\'ia\')">Abrir IA</button>';
+else if(abaCli=='historico')corpo=[...d.movimentacoes,...d.publicacoes,...d.agenda].map(x=>'<p>'+dbr(x.data||'')+' — '+esc(x.titulo||x.resumo||x.descricao||'')+'</p>').join('')||'Sem histórico.';
+else{let items=d[abaCli]||[];corpo=items.map(x=>'<div class="card"><b>'+esc(x.titulo||x.numero_cnj||x.descricao||x.guia||('#'+x.id))+'</b>'+Object.entries(x).filter(([k])=>!['id','module'].includes(k)).map(([k,v])=>'<br><span class="mut">'+esc(k)+':</span> '+esc(v)).join('')+'</div>').join('')||'Nenhum registro.'}
+conteudo.innerHTML=`<div class="card"><button class="ghost sm" onclick="abrir('clientes')">← Clientes</button><h3>👤 ${esc(c.nome||'')}</h3>
+<p class="mut">${esc(c.documento||'')} · ${esc(mascaraTel(c.whatsapp||c.telefone||''))} · ${esc(c.email||'')}</p>
+<div class="tabs">${abas.map(a=>`<button class="${abaCli==a[0]?'on':''}" onclick="abaCli='${a[0]}';renderCliente()">${a[1]}</button>`).join('')}</div>${corpo}</div>`}
+async function preencherModelo(){let d=await api('/api/modelos-biblioteca/preencher','POST',{modelo:modSel.value,cliente_id:+modCli.value||0});
+modOut.textContent=d.texto+'\n\n'+d.aviso}
+function baixarModelo(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([modOut.textContent],{type:'text/plain'}));a.download='modelo-juridico.txt';a.click()}
 if(tok)api('/api/me').then(d=>salvar({...d,token:tok})).catch(()=>{});
 </script></body></html>

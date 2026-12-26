@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="3.1.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.0.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -21,7 +21,7 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas"}
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos"}
 ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
 INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
 def now():return datetime.now(timezone.utc)
@@ -74,7 +74,9 @@ def audit(s,p,acao,detalhe=""):
  try:s.add(Audit(tenant_id=tenant(p),user_id=p.get("uid"),acao=acao,detalhe=str(detalhe)[:500]))
  except Exception:pass
 def check_module(p,module,write=False):
- if p["role"]=="Administrador" or p.get("tenant_id")==p.get("uid"):return
+ if p["role"]=="Administrador":return
+ if write and module=="certificados" and p["role"] not in ("Sócio","Advogado","Cliente"):raise HTTPException(403,"Certificado é do advogado responsável.")
+ if p.get("tenant_id")==p.get("uid"):return
  try:perms=json.loads(p.get("permissions") or "{}")
  except Exception:perms={}
  if perms.get(module) is False:raise HTTPException(403,"Sem permissão para este módulo.")
@@ -155,7 +157,19 @@ def criar(module:str,b:RecordIn,authorization:str|None=Header(None)):
   num=re.sub(r"\D","",str(d.get("numero_cnj","")))
   if num and len(num)!=20:raise HTTPException(400,"Número CNJ precisa ter 20 dígitos.")
   if num:d["numero_cnj"]=f"{num[:7]}-{num[7:9]}.{num[9:13]}.{num[13]}.{num[14:16]}.{num[16:]}"
- if module=="clientes":d.setdefault("portal_token",secrets.token_urlsafe(18))
+ if module=="clientes":
+  d.setdefault("portal_token",secrets.token_urlsafe(18))
+  doc=re.sub(r"\D","",str(d.get("documento","")))
+  if doc:
+   with Session() as _s:
+    for _r in _s.query(Record).filter_by(tenant_id=tenant(p),module="clientes").all():
+     if re.sub(r"\D","",str(json.loads(_r.data).get("documento","")))==doc:raise HTTPException(409,"Cliente já cadastrado com este CPF/CNPJ.")
+ if module=="certificados":
+  for k in list(d):
+   if any(x in k.lower() for x in ("senha","password","chave_privada","pfx","p12","token")):d.pop(k)
+  d["aviso"]="Só metadados: nunca envie certificado ou senha pelo chat/WhatsApp; A1/A3 só em cofre/assinador autorizado."
+ if module=="advogados" and d.get("oab"):
+  d["oab"]=str(d["oab"]).strip().upper()
  with Session() as s:
   r=Record(tenant_id=tenant(p),module=module,data=json.dumps(d,ensure_ascii=False));s.add(r);audit(s,p,"criar "+module);s.commit();return rec(r)
 @app.patch("/api/registros/{module}/{rid}")
@@ -262,6 +276,8 @@ def criar_usuario(b:UserIn,authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Cliente","Advogado"):raise HTTPException(403,"Sem permissão para criar usuários.")
  if b.papel not in ROLES:raise HTTPException(400,"Papel inválido")
+ if b.papel=="Administrador" and p["role"]!="Administrador":raise HTTPException(403,"Usuário comum não cria conta administrativa.")
+ if p["role"]=="Advogado" and b.papel in ("Administrador","Sócio"):raise HTTPException(403,"Sem permissão para este papel.")
  email=b.email.strip().lower()
  with Session() as s:
   if s.query(User).filter_by(username=email).first():raise HTTPException(409,"E-mail já cadastrado")
@@ -571,6 +587,66 @@ def admin_assinante(uid:int,b:AssinanteIn,authorization:str|None=Header(None)):
   if b.ativo is not None and u.username!="admin":u.active=1 if b.ativo else 0
   if b.dias:u.trial_expires_at=max(_aware(u.trial_expires_at),now())+timedelta(days=b.dias) if u.trial_expires_at else now()+timedelta(days=b.dias)
   audit(s,p,"assinante atualizar",uid);s.commit();return {"ok":True,"ativo":bool(u.active)}
+
+# ---- 4.0 cliente central, modelos, execução ----
+MODELOS={
+"contrato_honorarios":("Contrato de honorários advocatícios","CONTRATO DE HONORÁRIOS ADVOCATÍCIOS\n\nContratante: {nome}, documento {documento}, endereço {endereco}.\nContratado: escritório/advogado responsável.\nObjeto: prestação de serviços jurídicos. Honorários e forma de pagamento: [completar].\n\n[Revisão obrigatória do advogado responsável antes da assinatura.]"),
+"procuracao_ad_judicia":("Procuração ad judicia","PROCURAÇÃO AD JUDICIA\n\nOutorgante: {nome}, documento {documento}, endereço {endereco}.\nOutorgado: [advogado, OAB]. Poderes: representar em juízo, nos termos da lei.\n\n[Revisão obrigatória do advogado responsável.]"),
+"procuracao_extrajudicial":("Procuração extrajudicial","PROCURAÇÃO EXTRAJUDICIAL\n\nOutorgante: {nome}, documento {documento}. Poderes específicos: [completar].\n\n[Revisão obrigatória do advogado responsável.]"),
+"hipossuficiencia":("Declaração de hipossuficiência","DECLARAÇÃO DE HIPOSSUFICIÊNCIA\n\nEu, {nome}, documento {documento}, declaro não possuir condições de arcar com custas sem prejuízo do sustento, nos termos da lei.\n\n[Revisão obrigatória do advogado responsável.]"),
+"termo_ciencia":("Termo de ciência","TERMO DE CIÊNCIA\n\nCliente: {nome}, documento {documento}. Declaro ciência de: [completar].\n\n[Revisão obrigatória do advogado responsável.]"),
+"termo_acordo":("Termo de acordo","TERMO DE ACORDO\n\nPartes: {nome} e [outra parte]. Condições: [completar].\n\n[Revisão obrigatória do advogado responsável.]"),
+"recibo_honorarios":("Recibo de honorários","RECIBO DE HONORÁRIOS\n\nRecebido de {nome}, documento {documento}, o valor de R$ [valor], referente a honorários advocatícios.\n\n[Revisão obrigatória do advogado responsável.]"),
+"distrato":("Distrato contratual","DISTRATO CONTRATUAL\n\nPartes: {nome} e escritório. Rescindem o contrato de [data], nas condições: [completar].\n\n[Revisão obrigatória do advogado responsável.]"),
+"renuncia_mandato":("Renúncia de mandato","RENÚNCIA DE MANDATO\n\nCliente: {nome}, documento {documento}. Comunica-se a renúncia, observadas as formalidades legais.\n\n[Revisão obrigatória do advogado responsável.]"),
+"notificacao_extrajudicial":("Notificação extrajudicial","NOTIFICAÇÃO EXTRAJUDICIAL\n\nNotificante: {nome}, documento {documento}. Notificado: [completar]. Fatos e pedido: [completar].\n\n[Revisão obrigatória do advogado responsável.]"),
+"peticao":("Petição (modelo)","PETIÇÃO\n\nAutor: {nome}, documento {documento}, endereço {endereco}.\nFatos: [completar]. Fundamentação conferida em fontes oficiais: [inserir]. Pedido: [completar].\n\n[Revisão obrigatória do advogado responsável; sem jurisprudência inventada.]"),
+}
+@app.get("/api/modelos-biblioteca")
+def modelos_biblioteca(authorization:str|None=Header(None)):
+ auth(authorization);return {"items":[{"id":k,"titulo":v[0]} for k,v in MODELOS.items()]}
+class ModeloIn(BaseModel):modelo:str;cliente_id:int=0
+@app.post("/api/modelos-biblioteca/preencher")
+def modelo_preencher(b:ModeloIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if b.modelo not in MODELOS:raise HTTPException(404,"Modelo não encontrado")
+ dados={"nome":"[nome]","documento":"[CPF/CNPJ]","endereco":"[endereço]"}
+ if b.cliente_id:
+  with Session() as s:
+   r=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tenant(p),module="clientes").first()
+   if not r:raise HTTPException(404,"Cliente não encontrado")
+   c=json.loads(r.data);dados={"nome":c.get("nome") or dados["nome"],"documento":c.get("documento") or dados["documento"],"endereco":c.get("endereco") or dados["endereco"]}
+ titulo,texto=MODELOS[b.modelo]
+ return {"titulo":titulo,"texto":texto.format(**dados),"aviso":"Modelo para revisão do advogado responsável antes de assinar/usar."}
+@app.get("/api/clientes/{cid}/central")
+def cliente_central(cid:int,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=cid,tenant_id=tid,module="clientes").first()
+  if not r:raise HTTPException(404,"Cliente não encontrado")
+  cli=rec(r);rows=[rec(x) for x in s.query(Record).filter_by(tenant_id=tid).all()]
+  def ligado(x):
+   return str(x.get("cliente_id") or "")==str(cid) or x.get("cliente")==cli.get("nome")
+  procs=[x for x in rows if x["module"]=="processos" and ligado(x)]
+  cnjs={x.get("numero_cnj") for x in procs};pids={str(x["id"]) for x in procs}
+  def do_proc(x):return str(x.get("processo_id") or "") in pids or x.get("processo") in cnjs
+  rel={m:[x for x in rows if x["module"] in (m,) and (ligado(x) or do_proc(x))] for m in ("movimentacoes","publicacoes","documentos","contratos","financeiro","agenda","atendimentos","execucao_penal")}
+  for v in rel.values():
+   for x in v:x.pop("portal_token",None);x.pop("conteudo_b64",None)
+  cli.pop("portal_token",None)
+  return {"cliente":cli,"processos":procs,**rel,
+   "resumo":{"processos_ativos":len([x for x in procs if x.get("status") not in ("encerrado","arquivado")]),
+   "encerrados":len([x for x in procs if x.get("status") in ("encerrado","arquivado")]),
+   "a_receber":sum(float(x.get("valor") or 0) for x in rel["financeiro"] if x.get("tipo")=="receber" and x.get("status")!="pago"),
+   "proximos_compromissos":sorted([x for x in rel["agenda"] if str(x.get("data",""))>=date.today().isoformat()],key=lambda x:x.get("data",""))[:8]}}
+@app.get("/api/relatorio-cores")
+def relatorio_cores(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
+ return {"versao":VERSAO,
+ "verde":["clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
+ "vermelho":[]}
 @app.middleware("http")
 async def security_headers(request,call_next):
  r=await call_next(request)

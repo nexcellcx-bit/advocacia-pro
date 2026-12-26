@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="3.1.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.0.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -75,3 +75,21 @@ def test_forca_tarefa():
  assert c.post("/api/mfa/desativar",json={"code":code},headers=h).json()["mfa"] is False
  # headers segurança
  assert c.get("/health").headers.get("x-content-type-options")=="nosniff"
+
+def test_40():
+ r=c.post("/api/cadastro",json={"nome":"Dr E","empresa":"E Advocacia","email":"e@teste.com","whatsapp":"95555555555","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente 4","documento":"123.456.789-00","whatsapp":"(99) 99999-9999"}},headers=h).json()
+ assert c.post("/api/registros/clientes",json={"data":{"nome":"Dup","documento":"12345678900"}},headers=h).status_code==409
+ c.post("/api/registros/processos",json={"data":{"numero_cnj":"00000010020248140001","cliente_id":cli["id"],"cliente":"Cliente 4"}},headers=h)
+ central=c.get(f"/api/clientes/{cli['id']}/central",headers=h).json();assert central["resumo"]["processos_ativos"]==1
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dr E","oab":"12345","seccional":"MA"}},headers=h);assert adv.status_code==201
+ cert=c.post("/api/registros/certificados",json={"data":{"advogado":"Dr E","tipo":"A1","validade":"2027-01-01","senha":"segredo","pfx":"x"}},headers=h).json()
+ assert "senha" not in cert and "pfx" not in cert
+ ex=c.post("/api/registros/execucao_penal",json={"data":{"cliente":"Cliente 4","pena_total":"5 anos","regime":"semiaberto"}},headers=h);assert ex.status_code==201
+ mod=c.post("/api/modelos-biblioteca/preencher",json={"modelo":"procuracao_ad_judicia","cliente_id":cli["id"]},headers=h).json()
+ assert "Cliente 4" in mod["texto"] and "Revisão" in mod["texto"]
+ ag=c.post("/api/registros/agenda",json={"data":{"titulo":"Audiência","tipo":"audiência","data":"2026-12-30","cliente":"Cliente 4"}},headers=h);assert ag.status_code==201
+ assert c.post("/api/usuarios",json={"nome":"X","email":"x@teste.com","senha":"senha123","papel":"Administrador"},headers=h).status_code==403
+ cores=c.get("/api/relatorio-cores",headers=h).json();assert cores["verde"] and cores["vermelho"]==[]
+ page=c.get("/").text;assert "mascaraTel" in page and "Adicionar cliente" in page and "Novo compromisso" in page
