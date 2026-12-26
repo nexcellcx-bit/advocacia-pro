@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="1.0.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="2.0.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -21,9 +21,9 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos"}
-ROLES=["Administrador","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
-INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","WhatsApp Business","Mercado Pago","Banco/Asaas"]
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte"}
+ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
+INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
 def now():return datetime.now(timezone.utc)
 def hp(p):
  s=secrets.token_hex(16);return s+"$"+hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),120000).hex()
@@ -31,7 +31,7 @@ def cp(p,h):
  try:s,x=h.split("$");return hmac.compare_digest(x,hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),120000).hex())
  except Exception:return False
 class User(Base):
- __tablename__="users";id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
+ __tablename__="users";permissions=Column(Text,default="");id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
 class Record(Base):
  __tablename__="records";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);module=Column(String(40),index=True);data=Column(Text,default="{}");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
 class Integration(Base):
@@ -43,6 +43,9 @@ class Chat(Base):
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
+with engine.begin() as c:
+ try:c.execute(text("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT ''"))
+ except Exception:pass
 with Session() as s:
  if not s.query(User).filter_by(username="admin").first():s.add(User(username="admin",company="IDEIA TECNOLOGIA",password_hash=hp(os.environ.get("ADMIN_PASSWORD","admin123")),role="Administrador",tenant_id=0))
  s.commit()
@@ -236,3 +239,57 @@ def admin_ideias(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"]!="Administrador":raise HTTPException(403,"Só o administrador.")
  with Session() as s:return {"items":[{"id":i.id,"texto":i.texto,"status":i.status} for i in s.query(Idea).order_by(Idea.id.desc()).all()]}
+
+# ---- Etapa 2 ----
+from fastapi.responses import PlainTextResponse
+import csv,io
+from datetime import date
+class PrazoIn(BaseModel):inicio:str;dias:int=15;uteis:bool=True;feriados:list[str]=[]
+class PermIn(BaseModel):user_id:int;permissoes:dict
+@app.get("/site")
+def site():return FileResponse(BASE/"static/index.html")
+@app.get("/api/dashboard2")
+def dashboard2(authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);hoje=date.today().isoformat()
+ with Session() as s:
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid).all()]
+  by=lambda m:[x for x in rows if x["module"]==m]
+  proc,fin,ag=by("processos"),by("financeiro"),by("agenda")
+  areas={}
+  for x in proc:areas[x.get("area") or "Sem área"]=areas.get(x.get("area") or "Sem área",0)+1
+  return {"processos_ativos":len([x for x in proc if x.get("status") not in ("encerrado","arquivado")]),"encerrados":len([x for x in proc if x.get("status") in ("encerrado","arquivado")]),"clientes":len(by("clientes")),"atendimentos":len(by("atendimentos")),"publicacoes":len(by("publicacoes")),"movimentacoes":len(by("movimentacoes")),"areas":areas,
+  "prazos_vencidos":[x for x in ag if x.get("tipo")=="prazo" and str(x.get("data",""))<hoje and x.get("status")!="concluído"],"prazos_proximos":sorted([x for x in ag if x.get("tipo")=="prazo" and str(x.get("data",""))>=hoje],key=lambda x:x.get("data",""))[:8],
+  "audiencias":sorted([x for x in ag if x.get("tipo")=="audiência" and str(x.get("data",""))>=hoje],key=lambda x:x.get("data",""))[:8],"compromissos_hoje":[x for x in ag if x.get("data")==hoje],
+  "recebido":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="receber" and x.get("status")=="pago"),"receber":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="receber" and x.get("status")!="pago"),"pagar":sum(float(x.get("valor") or 0) for x in fin if x.get("tipo")=="pagar" and x.get("status")!="pago"),
+  "inadimplentes":[x for x in fin if x.get("tipo")=="receber" and x.get("status")!="pago" and str(x.get("vencimento",""))<hoje]}
+@app.get("/api/busca")
+def busca(q:str="",authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tenant(p)).all()]
+  return {"items":[x for x in rows if q.lower() in json.dumps(x,ensure_ascii=False).lower()][:50]}
+@app.post("/api/calculadora-prazo")
+def calc_prazo(b:PrazoIn,authorization:str|None=Header(None)):
+ auth(authorization)
+ try:d=date.fromisoformat(b.inicio)
+ except Exception:raise HTTPException(400,"Data inicial inválida (AAAA-MM-DD).")
+ feriados=set(b.feriados);restam=b.dias;memoria=[]
+ while restam>0:
+  d+=timedelta(days=1)
+  if b.uteis and (d.weekday()>=5 or d.isoformat() in feriados):memoria.append(f"{d.isoformat()} pulado (fim de semana/feriado)");continue
+  restam-=1;memoria.append(f"{d.isoformat()} contou, faltam {restam}")
+ return {"vencimento":d.isoformat(),"memoria":memoria,"aviso":"Confira e aprove manualmente: feriados locais e suspensões devem ser informados/conferidos pelo advogado."}
+@app.get("/api/relatorio.csv")
+def relatorio(authorization:str|None=Header(None)):
+ p=auth(authorization);out=io.StringIO();w=csv.writer(out,delimiter=";");w.writerow(["modulo","dados"])
+ with Session() as s:
+  for r in s.query(Record).filter_by(tenant_id=tenant(p)).all():w.writerow([r.module,r.data])
+ return PlainTextResponse(out.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=advocacia-pro-relatorio.csv"})
+@app.put("/api/permissoes")
+def permissoes(b:PermIn,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"] not in ("Administrador","Sócio","Cliente"):raise HTTPException(403,"Sem permissão.")
+ with Session() as s:
+  u=s.query(User).filter_by(id=b.user_id).first()
+  if not u or (p["role"]!="Administrador" and u.tenant_id!=p["tenant_id"]):raise HTTPException(404,"Usuário não encontrado")
+  u.permissions=json.dumps(b.permissoes,ensure_ascii=False);s.commit();return {"ok":True}

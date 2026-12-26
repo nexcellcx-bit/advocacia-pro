@@ -5,3 +5,5 @@ Integrações DataJud/PJe/eproc/Projudi/e-SAJ/WhatsApp/banco: só credenciais of
 IA jurídica: rascunho local, revisão do advogado, sem inventar jurisprudência.
 Admin inicial: admin / admin123 (trocar antes do uso real).
 Publicação: criar repo privado advocacia-pro, Render free, esquema advocacia_pro.
+
+Etapa 2 v2.0.0: menu 15 itens, dashboard gráficos, atendimentos kanban, publicações, calculadoras com memória, relatórios CSV/PDF, permissões, integrações ampliadas sem fingir.

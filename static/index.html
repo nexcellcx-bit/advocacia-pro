@@ -26,7 +26,7 @@ body.verde{--navy:#14532d}body.azul{--navy:#1d4ed8}.hidden{display:none}
 <input id="cnome" placeholder="Seu nome"><input id="cempresa" placeholder="Escritório"><input id="cemail" placeholder="E-mail">
 <input id="cwhats" placeholder="WhatsApp com DDD"><input id="csenha" type="password" placeholder="Crie sua senha">
 <input id="csenha2" type="password" placeholder="Repita a senha"><input id="cdesejo" placeholder="O que você deseja no sistema?">
-<button class="gold" onclick="cadastrar()">Criar minha conta</button></div><p id="msg"></p></section>
+<button class="gold" onclick="cadastrar()">Criar minha conta</button></div><p id="msg"></p><hr><h3>ADVOCACIA PRO — Tecnologia, inteligência e gestão jurídica.</h3><p>Processos, prazos, clientes, financeiro, documentos, IA com revisão do advogado e portal do cliente. Teste gratuito de 14 dias, sem valores durante o DEMO. Planos Essencial, Profissional e Enterprise configuráveis pelo administrador.</p></section>
 
 <section id="app" class="hidden"><p id="demo"></p>
 <nav id="menu"></nav><div id="conteudo"></div></section>
@@ -37,11 +37,15 @@ body.verde{--navy:#14532d}body.azul{--navy:#1d4ed8}.hidden{display:none}
 <button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">OK — enviar</button></section>
 <script>
 let tok=localStorage.getItem('adv_tok')||'',mod='dashboard';
-const MODS=[['dashboard','🏠 Painel'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['agenda','📅 Agenda/Prazos'],['financeiro','💰 Financeiro'],['documentos','📄 Documentos'],['modelos','📝 Modelos'],['ia','🤖 IA Jurídica'],['integracoes','🔌 Integrações'],['usuarios','🔐 Usuários']];
-const CAMPOS={processos:['numero_cnj','cliente','parte_contraria','tribunal','vara','area','fase','status'],
-clientes:['nome','tipo','documento','whatsapp','email','endereco'],
+const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
+const CAMPOS={processos:['numero_cnj','cliente','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status'],
+atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],
+publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
+whatsapp:['cliente','telefone','mensagem','status'],
+suporte:['assunto','descricao','status'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','endereco','whatsapp','email','representante','observacao'],
 agenda:['titulo','tipo','data','hora','processo','responsavel'],
-financeiro:['descricao','cliente','tipo','valor','vencimento','status'],
+financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],
 modelos:['titulo','tipo','conteudo']};
 async function api(u,m='GET',b){let r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let d=await r.json();if(!r.ok)throw Error(d.detail||'Erro');return d}
@@ -53,10 +57,10 @@ demo.textContent=d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valo
 menu.innerHTML=MODS.map(m=>`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat()}
 function sair(){localStorage.removeItem('adv_tok');location.reload()}
 async function abrir(m){mod=m;document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
- if(m=='dashboard'){let d=await api('/api/dashboard');conteudo.innerHTML=`<div class="grid">
+ if(m=='dashboard'){let d=await api('/api/dashboard2');d.honorarios_receber=d.receber;conteudo.innerHTML=`<div class="grid">
  ${[['Processos ativos',d.processos_ativos],['Clientes',d.clientes],['Honorários a receber','R$ '+d.honorarios_receber.toFixed(2).replace('.',',')],['Documentos',d.documentos]].map(x=>`<div class="card"><div class="num">${x[1]}</div>${x[0]}</div>`).join('')}</div>
  <div class="card"><h3>Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>⏰ ${x.data} — ${x.titulo}</p>`).join('')||'Nenhum prazo cadastrado.'}
- <h3>Audiências</h3>${d.audiencias.map(x=>`<p>⚖️ ${x.data} ${x.hora||''} — ${x.titulo}</p>`).join('')||'Nenhuma audiência cadastrada.'}</div>`;return}
+ <h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${k} <span style='display:inline-block;background:var(--gold);height:14px;width:${v*30}px'></span> ${v}</p>`).join('')||'Sem processos.'}<p>Recebido R$ ${d.recebido.toFixed(2)} · A pagar R$ ${d.pagar.toFixed(2)} · Inadimplentes ${d.inadimplentes.length} · Publicações ${d.publicacoes}</p><h3>Audiências</h3>${d.audiencias.map(x=>`<p>⚖️ ${x.data} ${x.hora||''} — ${x.titulo}</p>`).join('')||'Nenhuma audiência cadastrada.'}</div>`;return}
  if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho</h3>
  <input id="iaTipo" placeholder="Tipo (petição, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
  <textarea id="iaFatos" placeholder="Fatos"></textarea><textarea id="iaPedido" placeholder="Pedido"></textarea>
@@ -69,10 +73,16 @@ async function abrir(m){mod=m;document.querySelectorAll('#menu button').forEach(
  ${d.items.map(x=>`<p>${x.nome||''} — ${x.email} — <b>${x.papel}</b></p>`).join('')}
  <input id="unome" placeholder="Nome"><input id="uemail" placeholder="E-mail"><input id="usenha" type="password" placeholder="Senha">
  <select id="upapel">${d.papeis.map(x=>`<option>${x}</option>`).join('')}</select><button class="gold" onclick="criarUsuario()">Criar usuário</button></div>`;return}
+ if(m=='calculadoras'){conteudo.innerHTML=`<div class="card"><h3>🧮 Calculadoras jurídicas</h3>
+ <p>Prazo processual (conferência manual obrigatória)</p><input id="pzIni" type="date"><input id="pzDias" type="number" value="15"><input id="pzFer" placeholder="Feriados AAAA-MM-DD separados por vírgula"><button class="gold" onclick="calcPrazo()">Calcular prazo</button><pre id="pzOut"></pre>
+ <p>Atualização/juros simples</p><input id="cjValor" placeholder="Valor"><input id="cjTaxa" placeholder="Taxa % ao mês"><input id="cjMeses" placeholder="Meses"><button onclick="calcJuros()">Calcular com memória</button><pre id="cjOut"></pre>
+ <p>Honorários %</p><input id="chBase" placeholder="Valor da causa/acordo"><input id="chPct" placeholder="% honorários"><button onclick="chOut.textContent='Honorários: R$ '+(parseFloat(chBase.value.replace(',','.'))*parseFloat(chPct.value.replace(',','.'))/100).toFixed(2)">Calcular</button><pre id="chOut"></pre>
+ <p>Trabalhista/previdenciário/penal: registre a memória no módulo cálculos; índices oficiais devem ser conferidos na fonte antes de usar.</p></div>`;return}
+ if(m=='relatorios'){conteudo.innerHTML=`<div class="card"><h3>📊 Relatórios</h3><button class="gold" onclick="baixarCsv()">⬇ Excel/CSV</button> <button onclick="window.print()">🖨️ Imprimir / PDF A4</button><p>Processos, clientes, agenda, financeiro, atendimentos e publicações do seu escritório.</p></div>`;return}
  let d=await api('/api/registros/'+m);conteudo.innerHTML=`<div class="card"><h3>${m}</h3>
  ${CAMPOS[m].map(c=>`<input id="f_${c}" placeholder="${c.replaceAll('_',' ')}">`).join('')}
  <button class="gold" onclick="criar()">＋ Adicionar</button></div>
- ${d.items.map(x=>`<div class="card">${Object.entries(x).filter(([k])=>k!='portal_token').map(([k,v])=>`<b>${k}:</b> ${v}`).join('<br>')}
+ ${m=='atendimentos'?['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'].map(e=>`<div class=card><b>${e}</b>: ${d.items.filter(x=>x.etapa==e).length}</div>`).join(''):''}${d.items.map(x=>`<div class="card">${Object.entries(x).filter(([k])=>k!='portal_token').map(([k,v])=>`<b>${k}:</b> ${v}`).join('<br>')}
  ${x.portal_token?`<br><button onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Copiar link do portal do cliente</button>`:''}
  <br><button onclick="excluir(${x.id})">Excluir</button></div>`).join('')}`}
 async function criar(){let data={};CAMPOS[mod].forEach(c=>data[c]=document.getElementById('f_'+c).value);await api('/api/registros/'+mod,'POST',{data});abrir(mod)}
@@ -87,3 +97,8 @@ function falar(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;
 let r=new R();r.lang='pt-BR';r.onresult=e=>ideiaTxt.value=e.results[0][0].transcript;r.start()}
 if(tok)api('/api/me').then(d=>salvar({...d,token:tok})).catch(()=>{});
 </script></body></html>
+<script>
+async function calcPrazo(){let d=await api('/api/calculadora-prazo','POST',{inicio:pzIni.value,dias:+pzDias.value,uteis:true,feriados:pzFer.value.split(',').map(x=>x.trim()).filter(Boolean)});pzOut.textContent='Vencimento: '+d.vencimento+'\n'+d.memoria.join('\n')+'\n'+d.aviso}
+function calcJuros(){let v=parseFloat(cjValor.value.replace(',','.')),t=parseFloat(cjTaxa.value.replace(',','.'))/100,m=+cjMeses.value;cjOut.textContent=`Memória: ${v} × (1+${t})^${m} = R$ ${(v*Math.pow(1+t,m)).toFixed(2)} (juros compostos; confira índice oficial aplicável)`}
+async function baixarCsv(){let r=await fetch('/api/relatorio.csv',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='advocacia-pro-relatorio.csv';a.click()}
+</script>
