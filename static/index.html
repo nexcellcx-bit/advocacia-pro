@@ -10,7 +10,7 @@ header{background:linear-gradient(90deg,var(--navy),var(--navy2));color:#fff;pad
 header .sp{flex:1}header input{max-width:320px}
 input,select,textarea{width:100%;padding:11px;margin:5px 0;border:1px solid var(--line);border-radius:9px;font-size:16px;background:var(--card);color:var(--txt)}
 button{background:var(--navy);color:#fff;border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;font-size:15px}
-button.gold{background:var(--gold);color:#111}button.ghost{background:transparent;color:inherit;border:1px solid var(--line)}button.danger{background:var(--red)}button.sm{padding:6px 10px;font-size:13px}
+button.gold{background:var(--gold);color:#111}button:disabled{opacity:.65;cursor:wait}.bolinha{display:inline-block;width:18px;height:18px;border:3px solid #0003;border-top-color:#111;border-radius:50%;vertical-align:-4px;margin-right:8px;animation:girar .7s linear infinite}.bolinha.grande{width:34px;height:34px;border-width:5px;border-top-color:var(--gold);vertical-align:-10px}@keyframes girar{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.bolinha{animation-duration:1.6s}}button.ghost{background:transparent;color:inherit;border:1px solid var(--line)}button.danger{background:var(--red)}button.sm{padding:6px 10px;font-size:13px}
 main{max-width:1180px;margin:auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.num{font-size:29px;font-weight:900;color:var(--navy)}body.dark .num{color:var(--gold)}
 .click{cursor:pointer}.click:hover{outline:2px solid var(--gold)}
@@ -304,7 +304,7 @@ function formCliente(){return `
 <h4>👤 Dados pessoais / da empresa</h4>
 <label style="display:block;margin:8px 0"><b>Tipo de cliente</b><select id="f_tipo" onchange="tipoCliente()"><option>Pessoa física</option><option>Pessoa jurídica</option></select></label>
 ${campoCli('nome','Nome completo / Razão social *','Ex.: Maria da Silva ou Empresa LTDA')}
-<div class="grid"><div>${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" class="gold" onclick="consultarDocumento()" style="width:100%">🔎 Consultar CPF/CNPJ</button></label></div></div>
+<div class="grid"><div>${campoCli('documento','CPF / CNPJ *','000.000.000-00 ou 00.000.000/0000-00')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" id="btnConsultarDoc" class="gold" onclick="consultarDocumento(this)" style="width:100%">🔎 Consultar CPF/CNPJ</button></label></div></div>
 <div id="consultaDocOut"></div>
 <p class="mut">🌐 <b>Consultar</b> busca de verdade nas fontes oficiais: <b>DJEN/CNJ</b> (publicações de TJ, TRF, TRT, STJ e demais tribunais) pelo <b>nome completo</b> e <b>DataJud/CNJ</b> (capa e movimentações) pelo número do processo. O CNJ não permite buscar por CPF/CNPJ — se o nome estiver vazio, ele é extraído do destinatário das publicações e o cadastro é preenchido parcialmente, sem apagar nada do que você digitou. CNPJ preenche a razão social pela Receita e já busca. Tudo fica na pasta de consulta.</p>
 <div class="grid">${campoCli('rg','RG / Inscrição estadual','Documento complementar')}${campoCli('nascimento','Data de nascimento / Fundação','','date')}</div>
@@ -358,10 +358,10 @@ let movs='<h5 style="margin:14px 0 4px">🕘 Movimentações (DataJud)'+(pr.tota
 let pubs='<h5 style="margin:14px 0 4px">📰 Publicações oficiais (DJEN) — '+pr.publicacoes+' no período</h5>'+
 ((pr.detalhes_publicacoes&&pr.detalhes_publicacoes.length)?pr.detalhes_publicacoes.map(p=>'<details style="margin:6px 0"><summary><b>'+esc(dbr(p.data))+'</b> — '+esc(p.tipo||'Publicação')+(p.orgao?' · '+esc(p.orgao):'')+'</summary><p class="mut" style="white-space:pre-wrap">'+esc(p.texto||'Texto não retornado pela fonte.')+'</p></details>').join(''):'<p class="mut">Sem detalhe de publicação retornado.</p>');
 return capa+partes+movs+pubs}
-async function consultarDocumento(){let doc=document.getElementById('f_documento').value;
+async function consultarDocumento(btn){btn=btn||document.getElementById('btnConsultarDoc');if(btn&&btn.disabled)return;let doc=document.getElementById('f_documento').value;
 let nome=(document.getElementById('f_nome')||{}).value||'';
 if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
-consultaDocOut.innerHTML='<p class="mut">🌐 Consultando DJEN/CNJ pelo seu aparelho e DataJud nos tribunais… pode levar alguns segundos.</p>';
+if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<span class="bolinha" aria-hidden="true"></span>Consultando…'}consultaDocOut.innerHTML='<p class="mut" role="status" aria-live="polite"><span class="bolinha grande" aria-hidden="true"></span><b>Consultando…</b> DJEN/CNJ pelo seu aparelho e DataJud nos tribunais — pode levar alguns segundos.</p>';
 try{let djen=null;
 try{let fim=new Date(),ini=new Date(Date.now()-730*864e5),fmt=x=>x.toISOString().slice(0,10);
 let q=new URLSearchParams({itensPorPagina:100,pagina:1,dataDisponibilizacaoInicio:fmt(ini),dataDisponibilizacaoFim:fmt(fim)});
@@ -401,7 +401,7 @@ ${x.processos.map((pr,i)=>'<div class="card" style="margin:10px 0"><p style="mar
 <p class="mut">${esc(d.aviso)}</p>
 <hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado (cadastro preenchido).':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
 </div>`;
-}catch(e){consultaDocOut.innerHTML='';alert(e.message)}}
+}catch(e){consultaDocOut.innerHTML='';alert(e.message)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML='🔎 Consultar CPF/CNPJ'}}}
 async function buscarCep(){let cep=document.getElementById('f_cep').value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
 try{let r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');let d=await r.json();if(d.erro)throw Error('CEP não encontrado');
 document.getElementById('f_endereco').value=[d.logradouro,d.bairro,d.localidade+'/'+d.uf].filter(Boolean).join(', ')}catch(e){alert(e.message)}}
