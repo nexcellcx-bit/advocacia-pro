@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.4.1"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.5.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -162,4 +162,38 @@ def test_detalhe_processo_consulta():
  assert det["orgao_julgador"] and det["partes"] and det["movimentos"] and det["publicacoes_detalhe"][0]["tipo"]=="Intimação"
  page=c.get("/").text
  for txt in ["Detalhar processo","alternarDetalheProc","detalheProcesso","Capa do processo (DataJud/CNJ)","Partes e advogados","Movimentações (DataJud)","Publicações oficiais (DJEN)"]:
+  assert txt in page,txt
+
+def test_push_diario_bip():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Push","documento":"111.444.777-35","whatsapp":"(99) 99999-9999"}},headers=h).json()
+ from datetime import date,timedelta
+ hoje=date.today().isoformat();amanha=(date.today()+timedelta(days=1)).isoformat()
+ c.post("/api/registros/agenda",json={"data":{"titulo":"Contestação Push","tipo":"prazo","data":amanha,"cliente":"Cliente Push","status":"pendente"}},headers=h)
+ c.post("/api/registros/agenda",json={"data":{"titulo":"Audiência Push","tipo":"audiência","data":amanha,"hora":"09:00","cliente":"Cliente Push","status":"pendente"}},headers=h)
+ c.post("/api/registros/movimentacoes",json={"data":{"processo":"0000001-23.2026.8.10.0001","data":hoje,"titulo":"Despacho novo","cliente":"Cliente Push"}},headers=h)
+ chave=c.get("/api/push/chave-publica",headers=h);assert chave.status_code==200 and len(chave.json()["public_key"])>80
+ # aparelho local cadastrado no banco, ligado ao cliente
+ a=c.post("/api/push/assinar",json={"subscription":{"endpoint":"local://aparelho-teste","keys":{}},"cliente_id":cli["id"],"horario":"08:00","bip":True},headers=h)
+ assert a.status_code==201 and a.json()["cliente"]=="Cliente Push" and a.json()["tipo"]=="local",a.text
+ lista=c.get("/api/push/assinaturas",headers=h).json();assert lista["items"][0]["cliente"]=="Cliente Push" and lista["items"][0]["bip"]
+ # resumo diário do cliente com prazo, audiência e movimentação
+ d=c.get(f"/api/push/diario?cliente_id={cli['id']}",headers=h).json()
+ assert d["prazos_24h"]==1 and d["audiencias_semana"]==1 and d["movimentacoes_recentes"]==1,d
+ assert "Contestação Push" in d["corpo"] and "Audiência Push" in d["corpo"]
+ # teste e envio diário honestos: local não finge push externo
+ t=c.post("/api/push/teste",json={"cliente_id":cli["id"]},headers=h).json()
+ assert t["enviados"]==0 and "local" in t["detalhes"][0]["detalhe"]
+ e=c.post("/api/push/diario/enviar",json={"cliente_id":cli["id"]},headers=h).json()
+ assert e["resumo"]["total"]>=3 and "ao abrir o sistema" in e["aviso"]
+ # isolamento: outro escritório não vê assinaturas
+ r2=c.post("/api/login",json={"username":"b@teste.com","password":"senha123"})
+ h2={"Authorization":"Bearer "+r2.json()["token"]}
+ assert c.get("/api/push/assinaturas",headers=h2).json()["items"]==[]
+ # service worker, manifest e tela
+ assert "showNotification" in c.get("/sw.js").text and "vibrate" in c.get("/sw.js").text
+ assert "ADVOCACIA PRO" in c.get("/manifest.webmanifest").text
+ page=c.get("/").text
+ for txt in ["Ativar notificações neste aparelho","Testar bip e notificação","Push deste cliente","bipAlerta","resumo diário","manifest.webmanifest"]:
   assert txt in page,txt

@@ -2,7 +2,7 @@
 Integrações judiciais/WhatsApp/bancárias só com credenciais oficiais, sem fingir.
 IA jurídica gera rascunho local para revisão do advogado, sem inventar jurisprudência.
 """
-import base64,hashlib,hmac,json,math,os,re,secrets,time,urllib.request,urllib.parse,urllib.error
+import base64,hashlib,hmac,json,math,os,re,secrets,struct,threading,time,urllib.request,urllib.parse,urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 from datetime import datetime,timedelta,timezone
@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.4.1"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.5.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -43,6 +43,12 @@ class Audit(Base):
  __tablename__="audit";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);acao=Column(String(120));detalhe=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class Chat(Base):
  __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);created_at=Column(DateTime(timezone=True),default=now)
+class PushSub(Base):
+ __tablename__="push_subscriptions";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);cliente_id=Column(Integer,default=0);cliente_nome=Column(String(160),default="");endpoint=Column(Text);p256dh=Column(Text,default="");auth_key=Column(Text,default="");user_agent=Column(Text,default="");horario=Column(String(5),default="08:00");bip=Column(Integer,default=1);ativo=Column(Integer,default=1);ultimo_diario=Column(String(10),default="");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
+class PushNotif(Base):
+ __tablename__="push_notificacoes";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);cliente_id=Column(Integer,default=0);cliente_nome=Column(String(160),default="");tipo=Column(String(30),default="diario");titulo=Column(String(200));corpo=Column(Text,default="");data_ref=Column(String(10),default="");created_at=Column(DateTime(timezone=True),default=now)
+class PushConfig(Base):
+ __tablename__="push_config";id=Column(Integer,primary_key=True);private_enc=Column(Text);public_b64=Column(Text)
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
@@ -866,6 +872,208 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   return {"encontrado":bool(cliente),"preenchimento":preenchimento,"resumo":resumo,"processos":procs,"externo":externo,
    "mandados_registrados":mandados,"pendencias":pendencias,"pasta_consulta":pasta,"fontes_externas":fontes,
    "aviso":externo["aviso"]}
+
+# ---- Push / notificações diárias (banco de informações) ----
+from zoneinfo import ZoneInfo
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import hashes,serialization
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature,encode_dss_signature
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+FORTALEZA=ZoneInfo("America/Fortaleza")
+def _b64u(b):return base64.urlsafe_b64encode(b).decode().rstrip("=")
+def _b64ud(x):return base64.urlsafe_b64decode(x+"="*(-len(x)%4))
+def _vapid(s):
+ cfg=s.query(PushConfig).filter_by(id=1).first()
+ if cfg:return cfg
+ priv=ec.generate_private_key(ec.SECP256R1())
+ raw=priv.private_numbers().private_value.to_bytes(32,"big")
+ pub=priv.public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
+ cfg=PushConfig(id=1,private_enc=FERNET.encrypt(raw).decode(),public_b64=_b64u(pub));s.add(cfg);s.commit();return cfg
+def _vapid_priv(cfg):
+ raw=FERNET.decrypt(cfg.private_enc.encode());return ec.derive_private_key(int.from_bytes(raw,"big"),ec.SECP256R1())
+def _webpush_send(sub,titulo,corpo,url="/"):
+ """Envia Web Push real (RFC 8291/8292) ao serviço de push do navegador. Retorna (ok, detalhe)."""
+ if sub.endpoint.startswith("local://"):return False,"aparelho local (sem push externo): aviso ao abrir o sistema"
+ try:
+  ua_pub=_b64ud(sub.p256dh);auth_secret=_b64ud(sub.auth_key)
+  if len(ua_pub)!=65:return False,"chave do aparelho inválida"
+  ua_key=ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(),ua_pub)
+  eph=ec.generate_private_key(ec.SECP256R1())
+  as_pub=eph.public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
+  shared=eph.exchange(ec.ECDH(),ua_key)
+  prk=hmac.new(auth_secret,shared,hashlib.sha256).digest()
+  ikm=hmac.new(prk,b"WebPush: info\x00"+ua_pub+as_pub+b"\x01",hashlib.sha256).digest()
+  salt=secrets.token_bytes(16);prk2=hmac.new(salt,ikm,hashlib.sha256).digest()
+  cek=hmac.new(prk2,b"Content-Encoding: aes128gcm\x00\x01",hashlib.sha256).digest()[:16]
+  nonce=hmac.new(prk2,b"Content-Encoding: nonce\x00\x01",hashlib.sha256).digest()[:12]
+  payload=json.dumps({"title":titulo,"body":corpo,"url":url},ensure_ascii=False).encode()
+  ct=AESGCM(cek).encrypt(nonce,payload+b"\x02",None)
+  body=salt+struct.pack(">I",4096)+bytes([len(as_pub)])+as_pub+ct
+  with Session() as s2:cfg=_vapid(s2);priv=_vapid_priv(cfg);pub=cfg.public_b64
+  aud="{0.scheme}://{0.netloc}".format(urllib.parse.urlparse(sub.endpoint))
+  header=_b64u(json.dumps({"typ":"JWT","alg":"ES256"}).encode())
+  claims=_b64u(json.dumps({"aud":aud,"exp":int(time.time())+12*3600,"sub":"mailto:nexcellcx@gmail.com"}).encode())
+  sig_der=priv.sign(f"{header}.{claims}".encode(),ec.ECDSA(hashes.SHA256()))
+  r_,s_=decode_dss_signature(sig_der);jwt=f"{header}.{claims}.{_b64u(r_.to_bytes(32,'big')+s_.to_bytes(32,'big'))}"
+  req=urllib.request.Request(sub.endpoint,data=body,method="POST",headers={
+   "Authorization":f"vapid t={jwt}, k={pub}","Content-Encoding":"aes128gcm",
+   "Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"})
+  with urllib.request.urlopen(req,timeout=12) as resp:return resp.status in (200,201,202),f"push aceito ({resp.status})"
+ except urllib.error.HTTPError as e:
+  return False,f"serviço de push respondeu {e.code}"
+ except Exception as e:
+  return False,f"não foi possível enviar agora ({type(e).__name__})"
+def _resumo_diario(tid,cliente_id=0,cliente_nome=""):
+ hoje=datetime.now(FORTALEZA).date();h=hoje.isoformat();amanha=(hoje+timedelta(days=1)).isoformat();semana=(hoje+timedelta(days=7)).isoformat();ontem=(hoje-timedelta(days=1)).isoformat()
+ with Session() as s:rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid).all()]
+ procs=[x for x in rows if x["module"]=="processos" and (not cliente_id or str(x.get("cliente_id") or "")==str(cliente_id) or (cliente_nome and x.get("cliente")==cliente_nome))]
+ nums={pr.get("numero_cnj") for pr in procs};pids={str(pr["id"]) for pr in procs}
+ def do_cli(x):
+  if not cliente_id and not cliente_nome:return True
+  return (cliente_nome and x.get("cliente")==cliente_nome) or str(x.get("cliente_id") or "")==str(cliente_id) or x.get("processo") in nums or str(x.get("processo_id") or "") in pids
+ ag=[x for x in rows if x["module"]=="agenda" and do_cli(x)]
+ def aberto(x):return str(x.get("status") or "").lower() not in ("concluído","concluido","cancelado","cumprido")
+ prazos_v=[x for x in ag if x.get("tipo")=="prazo" and str(x.get("data",""))<h and aberto(x)]
+ prazos_h=[x for x in ag if x.get("tipo")=="prazo" and h<=str(x.get("data",""))<=amanha and aberto(x)]
+ aud=[x for x in ag if x.get("tipo")=="audiência" and h<=str(x.get("data",""))<=semana and aberto(x)]
+ movs=[x for x in rows if x["module"] in ("movimentacoes","publicacoes") and do_cli(x) and str(x.get("data",""))>=ontem]
+ movs=sorted(movs,key=lambda x:str(x.get("data","")),reverse=True)[:5]
+ itens=[]
+ for x in prazos_v[:3]:itens.append(f"⏰ Prazo vencido: {x.get('titulo') or 'prazo'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]})")
+ for x in prazos_h[:3]:itens.append(f"⏰ Prazo próximo: {x.get('titulo') or 'prazo'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]}{(' '+str(x.get('hora'))) if x.get('hora') else ''})")
+ for x in aud[:3]:itens.append(f"⚖️ Audiência: {x.get('titulo') or 'audiência'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]}{(' '+str(x.get('hora'))) if x.get('hora') else ''})")
+ for x in movs[:3]:itens.append(f"📰 Movimentação: {x.get('titulo') or x.get('resumo') or 'nova movimentação'}")
+ total=len(prazos_v)+len(prazos_h)+len(aud)+len(movs)
+ quem=f" de {cliente_nome}" if cliente_nome else ""
+ titulo=f"🔔 ADVOCACIA PRO — resumo do dia{quem}"
+ corpo=(" · ".join(itens) if itens else "Sem prazos, audiências ou movimentações novas para hoje. ✅")
+ return {"data":h,"titulo":titulo,"corpo":corpo,"itens":itens,"total":total,
+  "prazos_vencidos":len(prazos_v),"prazos_24h":len(prazos_h),"audiencias_semana":len(aud),"movimentacoes_recentes":len(movs)}
+def _gravar_notif(tid,cliente_id,cliente_nome,tipo,resumo):
+ with Session() as s:
+  existe=s.query(PushNotif).filter_by(tenant_id=tid,cliente_id=cliente_id or 0,tipo=tipo,data_ref=resumo["data"]).first()
+  if not existe:
+   s.add(PushNotif(tenant_id=tid,cliente_id=cliente_id or 0,cliente_nome=cliente_nome or "",tipo=tipo,titulo=resumo["titulo"],corpo=resumo["corpo"],data_ref=resumo["data"]));s.commit()
+def _enviar_diario(tid=None,forcar=False):
+ hoje=datetime.now(FORTALEZA).date().isoformat();enviados=0;detalhes=[]
+ with Session() as s:
+  q=s.query(PushSub).filter_by(ativo=1)
+  if tid is not None:q=q.filter_by(tenant_id=tid)
+  subs=q.all()
+  for sub in subs:
+   if not forcar and sub.ultimo_diario==hoje:continue
+   resumo=_resumo_diario(sub.tenant_id,sub.cliente_id or 0,sub.cliente_nome or "")
+   _gravar_notif(sub.tenant_id,sub.cliente_id or 0,sub.cliente_nome or "","diario",resumo)
+   ok,det=_webpush_send(sub,resumo["titulo"],resumo["corpo"])
+   detalhes.append({"cliente":sub.cliente_nome or "escritório","ok":ok,"detalhe":det})
+   if ok:
+    enviados+=1;sub.ultimo_diario=hoje;s.commit()
+   elif "respondeu 404" in det or "respondeu 410" in det:
+    sub.ativo=0;s.commit()
+ return {"enviados":enviados,"detalhes":detalhes,"data":hoje}
+def _push_scheduler():
+ while True:
+  try:
+   agora=datetime.now(FORTALEZA)
+   if agora.hour>=8:_enviar_diario()
+  except Exception:pass
+  time.sleep(1800)
+if DB.startswith("postgresql") and os.environ.get("PUSH_DIARIO","1")!="0":
+ threading.Thread(target=_push_scheduler,daemon=True).start()
+class PushIn(BaseModel):
+ subscription:dict={};cliente_id:int=0;cliente_nome:str="";horario:str="08:00";bip:bool=True
+class PushEnvioIn(BaseModel):
+ cliente_id:int=0;forcar:bool=False
+@app.get("/sw.js")
+def sw():return FileResponse(BASE/"static/sw.js",media_type="application/javascript",headers={"Service-Worker-Allowed":"/"})
+@app.get("/manifest.webmanifest")
+def manifest():return FileResponse(BASE/"static/manifest.webmanifest",media_type="application/manifest+json")
+@app.get("/icon.svg")
+def icon():return FileResponse(BASE/"static/icon.svg",media_type="image/svg+xml")
+@app.get("/api/push/chave-publica")
+def push_chave(authorization:str|None=Header(None)):
+ auth(authorization)
+ with Session() as s:return {"public_key":_vapid(s).public_b64,"aviso":"Push real do navegador (Web Push/VAPID). O aparelho precisa autorizar as notificações."}
+@app.post("/api/push/assinar",status_code=201)
+def push_assinar(b:PushIn,request:Request,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);sub=b.subscription or {}
+ endpoint=str(sub.get("endpoint") or "").strip();keys=sub.get("keys") or {}
+ local=endpoint.startswith("local://")
+ if not local and not endpoint.startswith("https://"):raise HTTPException(400,"Assinatura de push inválida neste aparelho.")
+ if not local and (not keys.get("p256dh") or not keys.get("auth")):raise HTTPException(400,"O navegador não entregou as chaves de push. Ative as notificações e tente de novo.")
+ cliente_nome=(b.cliente_nome or "").strip()
+ if b.cliente_id:
+  with Session() as s:
+   cli=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+   if not cli:raise HTTPException(404,"Cliente não encontrado para ligar o push.")
+   cliente_nome=json.loads(cli.data).get("nome") or cliente_nome
+ horario=b.horario if re.fullmatch(r"\d{2}:\d{2}",b.horario or "") else "08:00"
+ with Session() as s:
+  reg=s.query(PushSub).filter_by(endpoint=endpoint).first()
+  if not reg:reg=PushSub(endpoint=endpoint);s.add(reg)
+  reg.tenant_id=tid;reg.user_id=p["uid"];reg.cliente_id=b.cliente_id or 0;reg.cliente_nome=cliente_nome
+  reg.p256dh=str(keys.get("p256dh") or "");reg.auth_key=str(keys.get("auth") or "")
+  reg.user_agent=(request.headers.get("user-agent") or "")[:300];reg.horario=horario;reg.bip=1 if b.bip else 0;reg.ativo=1
+  audit(s,p,"push assinar",cliente_nome or "escritório");s.commit()
+  return {"ok":True,"id":reg.id,"cliente":cliente_nome or "escritório","horario":horario,"bip":bool(reg.bip),
+   "tipo":"local" if local else "push",
+   "aviso":("Aparelho cadastrado no banco de informações. Neste navegador o aviso diário aparece ao abrir o sistema (instale o aplicativo para push em segundo plano)."
+            if local else "Aparelho cadastrado no banco de informações e ligado ao push. Resumo diário a partir das 8h (horário de Fortaleza) e conferência ao abrir o sistema.")}
+@app.get("/api/push/assinaturas")
+def push_lista(authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  items=[{"id":x.id,"cliente_id":x.cliente_id,"cliente":x.cliente_nome or "escritório","horario":x.horario,"bip":bool(x.bip),
+   "tipo":"local" if x.endpoint.startswith("local://") else "push","ativo":bool(x.ativo),"ultimo_diario":x.ultimo_diario}
+   for x in s.query(PushSub).filter_by(tenant_id=tenant(p)).order_by(PushSub.id.desc()).all()]
+  notifs=[{"id":x.id,"cliente":x.cliente_nome or "escritório","tipo":x.tipo,"titulo":x.titulo,"corpo":x.corpo,"data":x.data_ref}
+   for x in s.query(PushNotif).filter_by(tenant_id=tenant(p)).order_by(PushNotif.id.desc()).limit(20).all()]
+  return {"items":items,"notificacoes":notifs}
+@app.delete("/api/push/assinaturas/{sid}")
+def push_remover(sid:int,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  reg=s.query(PushSub).filter_by(id=sid,tenant_id=tenant(p)).first()
+  if not reg:raise HTTPException(404,"Aparelho não encontrado")
+  s.delete(reg);audit(s,p,"push remover",sid);s.commit();return {"ok":True}
+@app.get("/api/push/diario")
+def push_diario(cliente_id:int=0,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);nome=""
+ if cliente_id:
+  with Session() as s:
+   cli=s.query(Record).filter_by(id=cliente_id,tenant_id=tid,module="clientes").first()
+   if not cli:raise HTTPException(404,"Cliente não encontrado")
+   nome=json.loads(cli.data).get("nome") or ""
+ resumo=_resumo_diario(tid,cliente_id,nome);_gravar_notif(tid,cliente_id,nome,"diario",resumo);return resumo
+@app.post("/api/push/diario/enviar")
+def push_diario_enviar(b:PushEnvioIn,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ resultado=_enviar_diario(tid=tid,forcar=b.forcar);nome=""
+ if b.cliente_id:
+  with Session() as s:
+   cli=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+   if cli:nome=json.loads(cli.data).get("nome") or ""
+ resumo=_resumo_diario(tid,b.cliente_id,nome)
+ return {**resultado,"resumo":resumo,
+  "aviso":"Diário enviado aos aparelhos com push ativo. Aparelho local/sem push recebe o aviso ao abrir o sistema. Servidor gratuito pode dormir: ao abrir, o sistema confere e avisa se ainda não avisou hoje."}
+@app.post("/api/push/teste")
+def push_teste(b:PushEnvioIn,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  q=s.query(PushSub).filter_by(tenant_id=tid,ativo=1)
+  if b.cliente_id:q=q.filter_by(cliente_id=b.cliente_id)
+  subs=q.all()
+  if not subs:raise HTTPException(400,"Nenhum aparelho cadastrado ainda. Toque em Ativar notificações neste aparelho (ou Push deste cliente no cadastro do cliente).")
+  titulo="🔔 ADVOCACIA PRO — teste de notificação";corpo="Bip de alerta funcionando. Você receberá o resumo diário de prazos, audiências e movimentações."
+  enviados=0;detalhes=[]
+  for sub in subs:
+   ok,det=_webpush_send(sub,titulo,corpo);detalhes.append({"cliente":sub.cliente_nome or "escritório","ok":ok,"detalhe":det})
+   if ok:enviados+=1
+   elif "respondeu 404" in det or "respondeu 410" in det:sub.ativo=0
+  s.add(PushNotif(tenant_id=tid,cliente_id=b.cliente_id or 0,tipo="teste",titulo=titulo,corpo=corpo,data_ref=datetime.now(FORTALEZA).date().isoformat()))
+  audit(s,p,"push teste",enviados);s.commit()
+  return {"ok":True,"enviados":enviados,"detalhes":detalhes,"titulo":titulo,"corpo":corpo}
+
 @app.get("/api/relatorio-cores")
 def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)

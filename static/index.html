@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADVOCACIA PRO — IDEIA TECNOLOGIA</title><meta name="theme-color" content="#0a1f44">
+<title>ADVOCACIA PRO — IDEIA TECNOLOGIA</title><meta name="theme-color" content="#0a1f44"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <style>
 :root{--navy:#0a1f44;--navy2:#122c5c;--gold:#c9a227;--bg:#eef1f7;--card:#fff;--txt:#16233c;--mut:#64748f;--line:#dbe2ef;--red:#c0392b;--green:#177245}
 body.dark{--bg:#0c1424;--card:#16233c;--txt:#eef2fa;--mut:#a9b7cf;--line:#2a3c5e}
@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.0.1</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.5.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -98,19 +98,87 @@ async function entrar(){try{salvar(await api('/api/login','POST',{username:u.val
 async function cadastrar(){try{salvar(await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value}))}catch(e){msg.textContent=e.message}}
 function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
 demo.textContent=(d.empresa?d.empresa+' · ':'')+(d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'');
-menu.innerHTML=MODS.map(m=>`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat()}
+menu.innerHTML=MODS.map(m=>`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat();conferirPushDiario()}
 function sair(){localStorage.removeItem('adv_tok');location.reload()}
 async function buscar(){let d=await api('/api/busca?q='+encodeURIComponent(busca.value));conteudo.innerHTML='<div class="card"><h3>🔎 Resultados</h3>'+(d.items.map(x=>`<p><b>${esc(x.module)}:</b> ${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||'')}</p>`).join('')||'Nada encontrado.')+'</div>'}
-async function notificacoes(){let d=await api('/api/dashboard3');alert(`Prazos vencidos: ${d.prazos_vencidos.length}\nPrazos em 24h: ${d.prazos_24h.length}\nAudiências da semana: ${d.audiencias_semana.length}\nInadimplentes: ${d.inadimplentes.length}`)}
+async function notificacoes(){if(!tok)return alert('Entre no sistema para ver as notificações.');
+try{let d=await api('/api/push/diario');bipAlerta();alert(d.titulo+'\n\n'+d.corpo)}catch(e){alert(e.message)}}
+
+// ---- Push, bip e resumo diário ----
+function bipAlerta(){try{if(navigator.vibrate)navigator.vibrate([200,100,200,100,300])}catch(e){}
+try{let C=window.AudioContext||window.webkitAudioContext;if(!C)return;let ctx=bipAlerta.ctx||(bipAlerta.ctx=new C());
+if(ctx.state=='suspended')ctx.resume();[880,1175,880].forEach((f,i)=>{let o=ctx.createOscillator(),g=ctx.createGain();
+o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.18,ctx.currentTime+i*.22);
+g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+i*.22+.18);o.connect(g);g.connect(ctx.destination);
+o.start(ctx.currentTime+i*.22);o.stop(ctx.currentTime+i*.22+.2)})}catch(e){}}
+const b64uParaBytes=s=>{let p='='.repeat((4-s.length%4)%4);let b=(s+p).replace(/-/g,'+').replace(/_/g,'/');
+let raw=atob(b);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))};
+async function registrarSW(){if(!('serviceWorker' in navigator))return null;
+try{return await navigator.serviceWorker.register('/sw.js',{scope:'/'})}catch(e){return null}}
+async function statusPush(){let el=document.getElementById('pushStatus');if(!el)return;
+let perm=('Notification' in window)?Notification.permission:'sem suporte';
+let subs=[];try{subs=(await api('/api/push/assinaturas')).items}catch(e){}
+el.innerHTML='Permissão do aparelho: <b>'+esc(perm)+'</b> · aparelhos cadastrados no banco: <b>'+subs.length+'</b>'+
+(subs.length?'<br>'+subs.map(x=>'🔔 '+esc(x.cliente)+' · '+esc(x.tipo)+' · resumo '+esc(x.horario||'08:00')+(x.ultimo_diario?' · último diário '+dbr(x.ultimo_diario):'')).join('<br>'):'')+
+'<br><span class="mut">Resumo diário a partir das 8h (Fortaleza). Se o servidor gratuito estiver dormindo, ao abrir o sistema ele confere e avisa na hora se ainda não avisou hoje — sem fingir envio.</span>'}
+async function ativarPush(clienteId,clienteNome){try{
+ if(!('Notification' in window))return alert('Este navegador não tem notificações. Abra no Chrome do celular e instale o aplicativo na tela inicial.');
+ let perm=await Notification.requestPermission();
+ if(perm!='granted')return alert('Notificações não autorizadas neste aparelho. Toque no cadeado da barra de endereço → Permissões → Notificações → Permitir, e tente de novo.');
+ bipAlerta();let reg=await registrarSW();let subscription=null;
+ if(reg&&'PushManager' in window){let chave=(await api('/api/push/chave-publica')).public_key;
+  subscription=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uParaBytes(chave)})}
+ let horario=(document.getElementById('pushHorario')||{}).value||'08:00';
+ let corpo;
+ if(subscription)corpo={subscription:subscription.toJSON(),cliente_id:clienteId||0,cliente_nome:clienteNome||'',horario,bip:true};
+ else{let id=localStorage.getItem('adv_aparelho_id');if(!id){id='aparelho-'+Math.random().toString(36).slice(2)+Date.now();localStorage.setItem('adv_aparelho_id',id)}
+  corpo={subscription:{endpoint:'local://'+id,keys:{}},cliente_id:clienteId||0,cliente_nome:clienteNome||'',horario,bip:true}}
+ let d=await api('/api/push/assinar','POST',corpo);
+ if(reg)await reg.showNotification('🔔 ADVOCACIA PRO — notificações ativadas',
+  {body:'Aparelho cadastrado para '+(d.cliente||'o escritório')+'. Resumo diário de prazos, audiências e movimentações com bip de alerta.',
+   icon:'/icon.svg',badge:'/icon.svg',vibrate:[200,100,200],tag:'advocacia-pro-ativado'});
+ alert('✅ '+d.aviso);statusPush();
+}catch(e){alert('Não consegui ativar o push neste aparelho: '+e.message)}}
+async function testarPush(clienteId){bipAlerta();try{
+ let reg=await registrarSW();
+ if(reg&&Notification.permission=='granted')await reg.showNotification('🔔 ADVOCACIA PRO — teste de notificação',
+  {body:'Bip de alerta funcionando neste aparelho.',icon:'/icon.svg',badge:'/icon.svg',vibrate:[200,100,200],tag:'advocacia-pro-teste'});
+ let d=await api('/api/push/teste','POST',{cliente_id:clienteId||0});
+ let out=document.getElementById('pushOut');
+ let txt='✅ Teste registrado no banco. Push enviado para '+d.enviados+' aparelho(s). '+(d.detalhes||[]).map(x=>esc(x.cliente)+': '+esc(x.detalhe)).join(' · ');
+ if(out)out.innerHTML='<p>'+txt+'</p>';else alert(txt.replace(/<[^>]+>/g,''));
+}catch(e){alert(e.message+'\n\nO bip tocou neste aparelho. Para o push em segundo plano, ative as notificações primeiro.')}} 
+async function resumoDiarioPush(clienteId){try{let d=await api('/api/push/diario?cliente_id='+(clienteId||0));bipAlerta();
+ let out=document.getElementById('pushOut');
+ let html='<p><b>'+esc(d.titulo)+'</b><br>'+esc(d.corpo)+'</p>';
+ if(out)out.innerHTML=html;else alert(d.titulo+'\n\n'+d.corpo)}catch(e){alert(e.message)}}
+async function conferirPushDiario(){try{
+ if(!('Notification' in window)||Notification.permission!='granted')return;
+ let hoje=new Date().toLocaleDateString('en-CA',{timeZone:'America/Fortaleza'});
+ if(localStorage.getItem('adv_push_diario')==hoje)return;
+ let envio=await api('/api/push/diario/enviar','POST',{cliente_id:0,forcar:false});
+ let d=envio.resumo;localStorage.setItem('adv_push_diario',hoje);
+ let reg=await registrarSW();
+ if(reg&&d.total>0){bipAlerta();await reg.showNotification(d.titulo,
+  {body:d.corpo,icon:'/icon.svg',badge:'/icon.svg',vibrate:[200,100,200,100,300],tag:'advocacia-pro-diario',renotify:true})}
+}catch(e){}}
 async function abrir(m){mod=m;editId=null;document.body.classList.remove('menuaberto');
 document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
 try{
 if(m=='dashboard'){let d=await api('/api/dashboard3');sino.textContent=(d.prazos_vencidos.length+d.prazos_24h.length)?' ('+(d.prazos_vencidos.length+d.prazos_24h.length)+')':'';
 let cards=[['⚖️ Processos ativos',d.processos_ativos,'processos'],['Encerrados',d.encerrados,'processos'],['⏰ Prazos vencidos',d.prazos_vencidos.length,'agenda'],['Prazos em 24h',d.prazos_24h.length,'agenda'],['Audiências da semana',d.audiencias_semana.length,'agenda'],['👥 Clientes',d.clientes,'clientes'],['📄 Documentos',d.documentos,'documentos'],['📎 Anexos',d.anexos,'processos'],['🤝 Atendimentos',d.atendimentos,'atendimentos'],['📰 Publicações',d.publicacoes,'publicacoes'],['✅ Tarefas pendentes',d.tarefas_pendentes.length,'agenda'],['💰 A receber',brl(d.receber),'financeiro'],['Recebido',brl(d.recebido),'financeiro'],['Inadimplentes',d.inadimplentes.length,'financeiro']];
 conteudo.innerHTML=`<div class="grid">${cards.map(c=>`<div class="card click" onclick="abrir('${c[2]}')"><div class="num">${esc(c[1])}</div>${c[0]}</div>`).join('')}</div>
+<div class="card"><h3>🔔 Notificações push e bip de alerta</h3>
+<p class="mut">Cadastre este aparelho no banco de informações para receber o <b>resumo diário</b> de prazos, audiências e movimentações, com bip e vibração. No cadastro de cada cliente há o botão <b>🔔 Push deste cliente</b> para ligar o aparelho àquele cliente.</p>
+<p id="pushStatus" class="mut">Situação neste aparelho: toque em ativar para autorizar.</p>
+<label style="display:block;margin:8px 0"><b>Horário do resumo diário</b><input id="pushHorario" type="time" value="08:00" style="max-width:180px"></label>
+<button class="gold" onclick="ativarPush(0,'')">🔔 Ativar notificações neste aparelho</button>
+<button onclick="testarPush(0)">🔊 Testar bip e notificação</button>
+<button class="ghost" onclick="resumoDiarioPush(0)">📋 Ver resumo de hoje</button>
+<div id="pushOut"></div></div>
 <div class="card"><h3>📅 Agenda de hoje</h3>${d.compromissos_hoje.map(x=>`<p>${esc(x.hora||'')} — ${esc(x.titulo)}</p>`).join('')||'Sem compromissos hoje.'}
 <h3>⏰ Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>${dbr(x.data)} — ${esc(x.titulo)}</p>`).join('')||'Nenhum prazo cadastrado.'}
-<h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${esc(k)} <span style="display:inline-block;background:var(--gold);height:14px;width:${Math.min(v*30,300)}px"></span> ${v}</p>`).join('')||'Sem processos.'}</div>`;return}
+<h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${esc(k)} <span style="display:inline-block;background:var(--gold);height:14px;width:${Math.min(v*30,300)}px"></span> ${v}</p>`).join('')||'Sem processos.'}</div>`;statusPush();return}
 if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho com revisão</h3>
 <p class="mut">Provedor externo de IA: só com credencial oficial configurada em Configurações. Sem isso, rascunho local estruturado, sem jurisprudência inventada.</p>
 <input id="iaTipo" placeholder="Tipo (petição, contestação, recurso, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
@@ -196,7 +264,7 @@ let aberto=fins.items.filter(f=>f.cliente==x.nome&&f.tipo=='receber'&&f.status!=
 return `<div class="card cliCard" data-busca="${esc((x.nome+' '+x.documento+' '+ps.map(pr=>pr.numero_cnj).join(' ')).toLowerCase())}">
 <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')}<br><span class="mut">${ps.length} processo(s) · a receber ${brl(aberto)} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</span>
 <br><button class="sm gold" onclick="abrirCliente(${x.id})">Abrir central</button> <button class="sm ghost" onclick="document.getElementById('formCli').classList.remove('hidden');editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button>
-${x.portal_token?` <button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Portal</button>`:''}</div>`}).join('')||'<div class="card">Nenhum cliente cadastrado.</div>'}</div>`;return}
+${x.portal_token?` <button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Portal</button>`:''} <button class="sm gold" onclick="ativarPush(${x.id},'${esc(x.nome||'').replaceAll("'","")}')">🔔 Push deste cliente</button></div>`}).join('')||'<div class="card">Nenhum cliente cadastrado.</div>'}</div>`;return}
 if(m=='agenda'){let grupos={};d.items.forEach(x=>{(grupos[String(x.data||'sem data').slice(0,7)]=grupos[String(x.data||'sem data').slice(0,7)]||[]).push(x)});
 conteudo.innerHTML=`<div class="card"><h3>📅 Novo compromisso</h3>${CAMPOS.agenda.map(c=>`<input id="f_${c}" placeholder="${c}">`).join('')}<button class="gold" onclick="criar()">＋ Novo compromisso</button> <span id="editInfo"></span></div>`+'<div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3><p class="mut">Audiências, prazos, reuniões e tarefas. Alertas por WhatsApp/e-mail só com integração oficial configurada.</p>'+
 Object.entries(grupos).sort().map(([mes,items])=>'<h4>'+esc(mes)+'</h4>'+items.sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(x=>'<p><b>'+dbr(x.data)+' '+esc(x.hora||'')+'</b> — '+esc(x.titulo||'')+' <span class="mut">('+esc(x.tipo||'')+' · '+esc(x.status||'')+')</span></p>').join('')).join('')+'</div>';return}
@@ -322,7 +390,8 @@ ${campoCli('email','E-mail','cliente@email.com','email')}
 <input id="f_foto" type="hidden">
 ${campoCli('documentos','Documentos pessoais','Ex.: RG e CPF recebidos / pendentes')}
 <label style="display:block;margin:8px 0"><b>🔒 Observações confidenciais</b><textarea id="f_observacao" placeholder="Informações sigilosas do atendimento"></textarea></label>
-<p class="mut">* Nome e CPF/CNPJ obrigatórios. CPF/CNPJ repetido é bloqueado para não duplicar cadastro.</p>`}
+<p class="mut">* Nome e CPF/CNPJ obrigatórios. CPF/CNPJ repetido é bloqueado para não duplicar cadastro.</p>
+<h4>🔔 Push do cliente</h4><p class="mut">Depois de salvar, toque em <b>🔔 Push deste cliente</b> no cartão do cliente para cadastrar este aparelho no banco de informações e receber bip + resumo diário dos prazos, audiências e movimentações dele.</p>`}
 function tipoCliente(){let pj=document.getElementById('f_tipo').value.includes('jurídica');
 document.getElementById('f_documento').placeholder=pj?'00.000.000/0000-00':'000.000.000-00'}
 function fotoCliente(inp){let f=inp.files[0];if(!f)return;if(f.size>800000)return alert('Foto maior que 800 KB. Escolha uma menor.');

@@ -14,3 +14,5 @@ Integrações/IA externa: só credenciais oficiais, status real, sem fingir.
 
 Força-tarefa 3.1.0: ícones com nomes/mobile, portal do cliente amigável (HTML + mensagem), calculadoras rescisão/horas extras/atualização/multa/benefício/remição, MFA TOTP, backup exportar/restaurar sem duplicar, auditoria, permissões no backend, headers de segurança, painel assinantes admin.
 Pendências externas: ADMIN_PASSWORD/SECRET_KEY no Render e repo privado (ação do Renilson), IA externa e integrações judiciais/WhatsApp/banco só com credenciais oficiais validadas.
+
+4.5.0 Push e bip diário: aparelho cadastrado no banco de informações (push_subscriptions), ligado ao escritório ou ao cliente pelo botão "Push deste cliente" no cadastro/cartão do cliente; Web Push real (VAPID) + service worker + manifest; bip/vibração ao ativar/testar/resumo; resumo diário de prazos, audiências e movimentações a partir das 8h Fortaleza e conferência ao abrir o sistema (servidor gratuito pode dormir — não fingir envio). Aparelho sem PushManager fica como local e avisa ao abrir.
