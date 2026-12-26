@@ -285,8 +285,15 @@ function filtrarClientes(){let q=buscaCli.value.toLowerCase();document.querySele
 async function consultarDocumento(){let doc=document.getElementById('f_documento').value;
 let nome=(document.getElementById('f_nome')||{}).value||'';
 if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
-consultaDocOut.innerHTML='<p class="mut">🌐 Consultando DJEN/CNJ e DataJud nos tribunais… pode levar alguns segundos.</p>';
-try{let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome});
+consultaDocOut.innerHTML='<p class="mut">🌐 Consultando DJEN/CNJ pelo seu aparelho e DataJud nos tribunais… pode levar alguns segundos.</p>';
+try{let djen=null;
+try{let fim=new Date(),ini=new Date(Date.now()-730*864e5),fmt=x=>x.toISOString().slice(0,10);
+let q=new URLSearchParams({itensPorPagina:100,pagina:1,dataDisponibilizacaoInicio:fmt(ini),dataDisponibilizacaoFim:fmt(fim)});
+if(nome.trim().length>=5)q.set('nomeParte',nome.trim());else{let dg=doc.replace(/\D/g,'');q.set('texto',dg.length==11?dg.slice(0,3)+'.'+dg.slice(3,6)+'.'+dg.slice(6,9)+'-'+dg.slice(9):dg)}
+let ctl=new AbortController();setTimeout(()=>ctl.abort(),25000);
+let rd=await fetch('https://comunicaapi.pje.jus.br/api/v1/comunicacao?'+q,{signal:ctl.signal,headers:{Accept:'application/json'}});
+if(rd.ok)djen=await rd.json()}catch(e){}
+let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen});
 Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v)el.value=v});
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
