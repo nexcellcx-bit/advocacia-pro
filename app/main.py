@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.10.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.10.1"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -1264,7 +1264,7 @@ def _avisos_agenda(tid):
    "cliente_id":x.get("cliente_id") or 0,"processo":x.get("processo") or "","data_audiencia":aud,
    "hora_audiencia":x.get("hora_audiencia") or x.get("hora") or "","local":x.get("local") or "","forma_audiencia":x.get("forma_audiencia") or ("videoconferencia" if x.get("link_videoconferencia") else "forum"),"link_videoconferencia":x.get("link_videoconferencia") or "",
    "data_notificacao_oficial":x.get("data_notificacao_oficial") or "","data_prazo_defesa":defesa,
-   "responsavel":x.get("responsavel") or "","advogado_id":x.get("advogado_id") or 0,"advogado_oab":x.get("advogado_oab") or "","advogado_seccional":x.get("advogado_seccional") or "","prioridade":x.get("prioridade") or "","status":x.get("status") or "",
+   "responsavel":x.get("responsavel") or "","advogado_id":x.get("advogado_id") or 0,"advogado_oab":x.get("advogado_oab") or "","advogado_seccional":x.get("advogado_seccional") or "","situacao_reu":x.get("situacao_reu") or "","prioridade":x.get("prioridade") or "","status":x.get("status") or "",
    "abrir":f"/?agenda={x['id']}","texto_cliente":texto,
    "link_whatsapp":(f"https://wa.me/{whats}?text="+urllib.parse.quote(texto)) if whats else ("https://wa.me/?text="+urllib.parse.quote(texto))})
  return {"data":h,"amanha":amanha,"total":len(out),"items":out,
@@ -1284,7 +1284,7 @@ def _enviar_vespera(tid=None):
      ja=s2.query(PushNotif).filter_by(tenant_id=t,tipo=tipo,data_ref=hoje).first()
     if ja:continue
     titulo="🚨 ADVOCACIA PRO — "+("audiência amanhã" if "audiência amanhã" in av["motivos"] else "prazo de defesa")
-    corpo=f"{av['cliente'] or av['titulo']} · {_fmt_data_br(av['data_audiencia'] or av['data_prazo_defesa'])}"+(f" às {av['hora_audiencia']}" if av['hora_audiencia'] else "")+(f" · 💻 Videoconferência: {av['link_videoconferencia']}" if av.get('forma_audiencia')=="videoconferencia" and av.get('link_videoconferencia') else (f" · {av['local']}" if av['local'] else ""))+(f" · Processo {av['processo']}" if av['processo'] else "")+". Toque para abrir o agendamento e enviar o link ao cliente."
+    corpo=(("🔴 RÉU PRESO · " if av.get("situacao_reu")=="preso" else ("🟢 Réu em liberdade · " if av.get("situacao_reu")=="liberdade" else ""))+f"{av['cliente'] or av['titulo']} · {_fmt_data_br(av['data_audiencia'] or av['data_prazo_defesa'])}"+(f" às {av['hora_audiencia']}" if av['hora_audiencia'] else "")+(f" · 💻 Videoconferência: {av['link_videoconferencia']}" if av.get('forma_audiencia')=="videoconferencia" and av.get('link_videoconferencia') else (f" · {av['local']}" if av['local'] else ""))+(f" · Processo {av['processo']}" if av['processo'] else "")+". Toque para abrir o agendamento e enviar o link ao cliente.")
     alvo=[sub for sub in subs if sub.tenant_id==t and (not sub.cliente_id or str(sub.cliente_id)==str(av["cliente_id"]))]
     for sub in alvo:
      ok,det=_webpush_send(sub,titulo,corpo,av["abrir"]);detalhes.append({"cliente":sub.cliente_nome or "escritório","agenda_id":av["id"],"ok":ok,"detalhe":det})
@@ -1325,6 +1325,7 @@ def agenda_criar(b:AgendaIn,authorization:str|None=Header(None)):
  d["forma_audiencia"]="videoconferencia" if forma.startswith("video") else "forum"
  link=str(d.get("link_videoconferencia") or "").strip();d["link_videoconferencia"]=link
  if link and not re.match(r"https?://",link,re.I):raise HTTPException(400,"O link da videoconferência precisa começar com https://")
+ sr=str(d.get("situacao_reu") or "").lower();d["situacao_reu"]="preso" if sr.startswith("preso") else ("liberdade" if sr.startswith("liberdade") else "")
  d.setdefault("aviso_vespera","sim");d.setdefault("status","agendado")
  if not d.get("titulo"):
   d["titulo"]=("Audiência — "+d["cliente"]) if d.get("tipo")=="audiência" else ("Prazo de defesa — "+d["cliente"])
