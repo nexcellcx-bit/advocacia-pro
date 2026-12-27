@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.19.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -32,7 +32,7 @@ def cp(p,h):
  try:s,x=h.split("$");return hmac.compare_digest(x,hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),120000).hex())
  except Exception:return False
 class User(Base):
- __tablename__="users";permissions=Column(Text,default="");mfa_secret_enc=Column(Text,default="");mfa_enabled=Column(Integer,default=0);id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
+ __tablename__="users";permissions=Column(Text,default="");mfa_secret_enc=Column(Text,default="");mfa_enabled=Column(Integer,default=0);id=Column(Integer,primary_key=True);username=Column(String(160),unique=True);name=Column(String(160),default="");email=Column(String(160),default="");whatsapp=Column(String(30),default="");company=Column(String(160),default="");cep=Column(String(12),default="");endereco=Column(Text,default="");cidade=Column(String(120),default="");uf=Column(String(2),default="");password_hash=Column(String(200));role=Column(String(30),default="Cliente");tenant_id=Column(Integer,default=0);theme=Column(String(30),default="");trial_expires_at=Column(DateTime(timezone=True));active=Column(Integer,default=1);created_at=Column(DateTime(timezone=True),default=now)
 class Record(Base):
  __tablename__="records";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);module=Column(String(40),index=True);data=Column(Text,default="{}");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
 class Integration(Base):
@@ -52,7 +52,7 @@ class PushConfig(Base):
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
-for _tab,_col,_typ in (("chat","anexo_nome","TEXT DEFAULT ''"),("chat","anexo_tipo","TEXT DEFAULT ''"),("chat","anexo_b64","TEXT DEFAULT ''"),("users","permissions","TEXT DEFAULT ''"),("users","mfa_secret_enc","TEXT DEFAULT ''"),("users","mfa_enabled","INTEGER DEFAULT 0")):
+for _tab,_col,_typ in (("users","cep","TEXT DEFAULT ''"),("users","endereco","TEXT DEFAULT ''"),("users","cidade","TEXT DEFAULT ''"),("users","uf","TEXT DEFAULT ''"),("chat","anexo_nome","TEXT DEFAULT ''"),("chat","anexo_tipo","TEXT DEFAULT ''"),("chat","anexo_b64","TEXT DEFAULT ''"),("users","permissions","TEXT DEFAULT ''"),("users","mfa_secret_enc","TEXT DEFAULT ''"),("users","mfa_enabled","INTEGER DEFAULT 0")):
  try:
   with engine.begin() as c:c.execute(text(f"ALTER TABLE {_tab} ADD COLUMN IF NOT EXISTS {_col} {_typ}" if DB.startswith("postgresql") else f"ALTER TABLE {_tab} ADD COLUMN {_col} {_typ}"))
  except Exception:pass
@@ -93,7 +93,7 @@ def payload(u):
  exp=_aware(u.trial_expires_at) if u.trial_expires_at else None;demo=bool(exp and exp>now() and u.role!="Administrador")
  return {"token":token(u),"usuario":u.username,"nome":u.name or "","empresa":u.company,"role":u.role,"papel":u.role,"is_admin":u.role=="Administrador","tenant_id":u.tenant_id,"theme":u.theme or "","demo":demo,"dias_restantes":max(math.ceil((exp-now()).total_seconds()/86400),0) if demo else None,"versao":VERSAO}
 class Login(BaseModel):username:str;password:str;mfa_code:str=""
-class Cadastro(BaseModel):nome:str;empresa:str;email:str;whatsapp:str;senha:str;repita_senha:str;desejo:str=""
+class Cadastro(BaseModel):nome:str;empresa:str;email:str;whatsapp:str;senha:str;repita_senha:str;desejo:str="";cep:str="";endereco:str="";cidade:str="";uf:str="";convite:str=""
 class RecordIn(BaseModel):data:dict
 class IntegrationIn(BaseModel):name:str;identifier:str="";credentials:str=""
 class AnexoIdeiaIn(BaseModel):nome:str="print";conteudo_base64:str=""
@@ -105,9 +105,9 @@ class UserIn(BaseModel):nome:str;email:str;senha:str;papel:str="Advogado"
 def health():return {"ok":True,"sistema":"ADVOCACIA PRO","versao":VERSAO}
 @app.get("/api/cep/{cep}")
 def consultar_cep(cep:str,authorization:str=Header(None)):
- auth(authorization);digitos=re.sub(r"\D","",cep or "")
+ digitos=re.sub(r"\D","",cep or "")
  if len(digitos)!=8:raise HTTPException(400,"Digite o CEP com 8 números.")
- req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.19"})
+ req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.20"})
  try:
   with urllib.request.urlopen(req,timeout=12) as r:d=json.loads(r.read().decode("utf-8"))
  except Exception:raise HTTPException(502,"Não consegui consultar o CEP (ViaCEP) agora. Confira a internet e tente de novo.")
@@ -134,6 +134,31 @@ def me(authorization:str|None=Header(None)):
  p=auth(authorization)
  with Session() as s:
   d=payload(s.query(User).filter_by(username=p["sub"]).first());d.pop("token",None);return d
+
+def _convite_token(d):
+ b=base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=");return b+"."+hmac.new(SECRET.encode(),("convite:"+b).encode(),hashlib.sha256).hexdigest()
+def _convite_ler(t):
+ try:b,sig=t.split(".",1)
+ except Exception:raise HTTPException(400,"Link de convite inválido.")
+ if not hmac.compare_digest(sig,hmac.new(SECRET.encode(),("convite:"+b).encode(),hashlib.sha256).hexdigest()):raise HTTPException(400,"Link de convite inválido.")
+ d=json.loads(base64.urlsafe_b64decode(b+"="*(-len(b)%4)))
+ if d.get("exp",0)<time.time():raise HTTPException(400,"Link de convite vencido. Peça um novo link ao administrador.")
+ return d
+class ConviteIn(BaseModel):nome:str="";email:str="";whatsapp:str="";dias:int=14
+@app.post("/api-admin/gerar-link-demo")
+def gerar_link_demo(b:ConviteIn,request:Request,authorization:str|None=Header(None)):
+ p=auth(authorization)
+ if p["role"]!="Administrador":raise HTTPException(403,"Só o administrador IDEIA gera link DEMO.")
+ dias=max(1,min(int(b.dias or 14),60));whats=re.sub(r"\D","",b.whatsapp or "")
+ d={"nome":b.nome.strip(),"email":b.email.strip().lower(),"whatsapp":whats,"dias":dias,"exp":int(time.time())+30*86400}
+ base=str(request.base_url).rstrip("/");link=base+"/?teste=1&convite="+_convite_token(d)
+ audit_tok=None
+ with Session() as s:audit(s,p,"gerar link demo",d["email"] or d["nome"] or "sem identificação");s.commit()
+ msg="Olá"+((" "+d["nome"].split()[0]) if d["nome"] else "")+"! Segue seu link para testar o ADVOCACIA PRO (IDEIA TECNOLOGIA) por "+str(dias)+" dias grátis:\n\n"+link+"\n\nToque em NÃO SOU CLIENTE, confira nome, e-mail e WhatsApp, informe o CEP e crie sua senha. Seu painel é separado e isolado: só você vê os dados do seu escritório."
+ return {"link":link,"dias":dias,"mensagem":msg,"whatsapp_link":("https://wa.me/55"+whats+"?text="+urllib.parse.quote(msg)) if len(whats) in (10,11) else ""}
+@app.get("/api/convite/{token}")
+def convite_dados(token:str):
+ d=_convite_ler(token);return {"nome":d.get("nome",""),"email":d.get("email",""),"whatsapp":d.get("whatsapp",""),"dias":d.get("dias",14)}
 @app.post("/api/cadastro",status_code=201)
 def cadastro(b:Cadastro,request:Request):
  ip=request.client.host if request.client else "?";agora=time.time();chave="cadastro:"+ip;attempts[chave]=[t for t in attempts[chave] if agora-t<3600]
@@ -149,7 +174,8 @@ def cadastro(b:Cadastro,request:Request):
  with Session() as s:
   if s.query(User).filter((User.username==email)|(User.email==email)).first():raise HTTPException(409,"Este e-mail já tem cadastro. Toque em Entrar.")
   if s.query(User).filter_by(whatsapp=whats).first():raise HTTPException(409,"Este WhatsApp já tem cadastro. Toque em Entrar.")
-  u=User(username=email,name=b.nome.strip(),email=email,whatsapp=whats,company=b.empresa.strip(),password_hash=hp(b.senha),role="Cliente",trial_expires_at=now()+timedelta(days=14))
+  dias=_convite_ler(b.convite).get("dias",14) if b.convite else 14
+  u=User(username=email,name=b.nome.strip(),email=email,whatsapp=whats,company=b.empresa.strip(),cep=re.sub(r"\D","",b.cep or "")[:8],endereco=b.endereco.strip(),cidade=b.cidade.strip(),uf=b.uf.strip().upper()[:2],password_hash=hp(b.senha),role="Cliente",trial_expires_at=now()+timedelta(days=int(dias)))
   s.add(u);s.flush();u.tenant_id=u.id;s.add(Idea(user_id=u.id,tenant_id=u.id,texto=b.desejo.strip()));s.commit();attempts[chave].append(agora);return payload(u)
 def rec(r):
  d=json.loads(r.data or "{}");
@@ -746,7 +772,7 @@ def admin_assinantes(authorization:str|None=Header(None)):
  if p["role"]!="Administrador":raise HTTPException(403,"Só o administrador IDEIA.")
  with Session() as s:
   return {"items":[{"id":u.id,"nome":u.name,"email":u.email,"empresa":u.company,"papel":u.role,"ativo":bool(u.active),
-   "demo_ate":u.trial_expires_at.isoformat() if u.trial_expires_at else None,"mfa":bool(getattr(u,"mfa_enabled",0))}
+   "demo_ate":u.trial_expires_at.isoformat() if u.trial_expires_at else None,"mfa":bool(getattr(u,"mfa_enabled",0)),"whatsapp":u.whatsapp or "","cep":getattr(u,"cep","") or "","cidade":getattr(u,"cidade","") or "","uf":getattr(u,"uf","") or ""}
    for u in s.query(User).order_by(User.id).all()]}
 class AssinanteIn(BaseModel):ativo:bool|None=None;dias:int=0
 @app.patch("/api-admin/assinantes/{uid}")

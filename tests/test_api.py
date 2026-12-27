@@ -525,3 +525,19 @@ def test_crie_sua_ideia_menu_anexo_reparo():
  assert "CRIE SUA IDEIA" in html and "crie_sua_ideia" in html and "btnCrieSuaIdeia" in html
  # botão é o último item do menu (depois de Suporte)
  assert html.index("🛟 Suporte") < html.index("['crie_sua_ideia'")
+
+def test_painel_admin_gerador_link_demo_cadastro_cep():
+ adm=c.post("/api/login",json={"username":"admin","password":"admin123"}).json()
+ ha={"Authorization":"Bearer "+adm["token"]}
+ g=c.post("/api-admin/gerar-link-demo",json={"nome":"Dra Link","email":"link@teste.com","whatsapp":"(99) 98888-7777","dias":14},headers=ha)
+ assert g.status_code==200 and "convite=" in g.json()["link"] and g.json()["whatsapp_link"].startswith("https://wa.me/5599988887777")
+ tok=g.json()["link"].split("convite=")[1]
+ pre=c.get("/api/convite/"+tok).json();assert pre["nome"]=="Dra Link" and pre["dias"]==14
+ assert c.get("/api/convite/token-falso").status_code==400
+ r=c.post("/api/cadastro",json={"nome":"Dra Link","empresa":"Link Advocacia","email":"link@teste.com","whatsapp":"(99) 98888-7777","cep":"65600-000","endereco":"Rua A, Centro","cidade":"Caxias","uf":"MA","senha":"senha123","repita_senha":"senha123","desejo":"testar","convite":tok})
+ assert r.status_code==201 and r.json()["demo"] and r.json()["dias_restantes"]==14
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ assert c.post("/api-admin/gerar-link-demo",json={"nome":"x"},headers=h).status_code==403
+ html=c.get("/").text
+ for t in ["Painel administrativo","gerador de link DEMO","🔎📮 Correios","Repita a senha","Atalho na área de trabalho","Entrar com digital","(99) 99999-9999"]:
+  assert t in html,t

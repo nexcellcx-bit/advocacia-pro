@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.19.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.20.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -60,14 +60,26 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <p class="mut">Valores configuráveis pelo administrador e apresentados após o período DEMO.</p></div>
 <div class="card"><h2>Entrar</h2>
 <input id="u" placeholder="E-mail ou usuário" autocomplete="username">
-<input id="p" type="password" placeholder="Senha" autocomplete="current-password" onkeydown="if(event.key=='Enter')entrar()">
+<span style="display:flex;gap:8px"><input id="p" type="password" placeholder="Senha" autocomplete="current-password" onkeydown="if(event.key=='Enter')entrar()" style="flex:1"><button type="button" class="ghost" onclick="verSenha('p',this)">👁️</button></span>
 <input id="mfa" inputmode="numeric" placeholder="Código de dois fatores (se ativado)" autocomplete="one-time-code">
 <button onclick="entrar()">Entrar</button> <button class="gold" onclick="cadastro.classList.toggle('hidden')">NÃO SOU CLIENTE — teste 14 dias</button>
-<div id="cadastro" class="hidden"><h3>Criar conta DEMO 14 dias</h3>
-<input id="cnome" placeholder="Seu nome"><input id="cempresa" placeholder="Escritório"><input id="cemail" placeholder="E-mail">
-<input id="cwhats" placeholder="WhatsApp com DDD"><input id="csenha" type="password" placeholder="Crie sua senha (8+ letras e números)">
-<input id="csenha2" type="password" placeholder="Repita a senha"><input id="cdesejo" placeholder="O que você deseja no sistema?">
-<button class="gold" onclick="cadastrar()">Criar minha conta</button></div><p id="msg"></p>
+<button class="ghost" onclick="entrarDigital()">👆 Entrar com digital / rosto</button>
+<button class="ghost" onclick="instalarAtalho()">📲 Atalho na área de trabalho</button>
+<div id="cadastro" class="hidden"><h3>Criar conta DEMO <span id="cdias">14</span> dias</h3>
+<label style="display:block;margin:8px 0"><b>Nome completo</b><input id="cnome" placeholder="Seu nome completo" autocomplete="name"></label>
+<label style="display:block;margin:8px 0"><b>Escritório</b><input id="cempresa" placeholder="Nome do escritório"></label>
+<label style="display:block;margin:8px 0"><b>E-mail (seu login)</b><input id="cemail" type="email" placeholder="voce@escritorio.com.br" autocomplete="email"></label>
+<label style="display:block;margin:8px 0"><b>WhatsApp</b><input id="cwhats" placeholder="(99) 99999-9999" inputmode="tel" autocomplete="tel"></label>
+<label style="display:block;margin:8px 0"><b>CEP</b><span style="display:flex;gap:8px"><input id="ccep" placeholder="00000-000" inputmode="numeric" style="flex:1"><button type="button" class="gold" onclick="consultarCepCadastro()">🔎📮 Correios</button></span></label>
+<p id="ccepMsg" class="mut"></p>
+<label style="display:block;margin:8px 0"><b>Endereço</b><input id="cendereco" placeholder="Rua, número, bairro"></label>
+<div class="grid"><label style="display:block;margin:8px 0"><b>Cidade</b><input id="ccidade" placeholder="Cidade"></label>
+<label style="display:block;margin:8px 0"><b>UF</b><input id="cuf" placeholder="MA" maxlength="2"></label></div>
+<label style="display:block;margin:8px 0"><b>Crie sua senha</b><span style="display:flex;gap:8px"><input id="csenha" type="password" placeholder="8+ letras e números" autocomplete="new-password" style="flex:1"><button type="button" class="ghost" onclick="verSenha('csenha',this)">👁️</button></span></label>
+<label style="display:block;margin:8px 0"><b>Repita a senha</b><span style="display:flex;gap:8px"><input id="csenha2" type="password" placeholder="Repita a senha" autocomplete="new-password" style="flex:1"><button type="button" class="ghost" onclick="verSenha('csenha2',this)">👁️</button></span></label>
+<label style="display:block;margin:8px 0"><b>O que você deseja no sistema?</b><input id="cdesejo" placeholder="Ex.: controlar processos e prazos"></label>
+<button class="gold" style="width:100%;padding:16px;font-size:18px" onclick="cadastrar()">Criar minha conta — teste grátis</button>
+<button class="ghost" style="width:100%" onclick="instalarAtalho()">📲 Colocar atalho na área de trabalho</button></div><p id="msg"></p>
 <details><summary>Perguntas frequentes</summary><p class="mut">O monitoramento em tribunais depende de integração autorizada/credenciais oficiais — o sistema mostra o status real, sem simular. A IA gera rascunho para revisão do advogado.</p></details>
 </div></section>
 
@@ -76,8 +88,14 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 </main>
 <button id="ideiaBtn" class="hidden" onclick="abrir('crie_sua_ideia')">💡 CRIE SUA IDEIA</button>
 <script>
-let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
-const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['consulta_processual','🔎 CONSULTA PROCESSUAL'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte'],['crie_sua_ideia','💡 CRIE SUA IDEIA']];
+let tok=localStorage.getItem('adv_tok')||'';
+window.addEventListener('load',async()=>{let q=new URLSearchParams(location.search);
+if(q.get('teste')||q.get('convite'))document.getElementById('cadastro').classList.remove('hidden');
+if(q.get('convite')){try{let d=await (await fetch('/api/convite/'+encodeURIComponent(q.get('convite')))).json();
+if(d.nome)document.getElementById('cnome').value=d.nome;if(d.email)document.getElementById('cemail').value=d.email;
+if(d.whatsapp)document.getElementById('cwhats').value=mascaraTel(d.whatsapp);if(d.dias)document.getElementById('cdias').textContent=d.dias}catch(e){}}
+let cepEl=document.getElementById('ccep');cepEl.addEventListener('input',()=>{let d=cepEl.value.replace(/\D/g,'').slice(0,8);cepEl.value=d.length>5?d.slice(0,5)+'-'+d.slice(5):d;if(d.length==8)consultarCepCadastro()})}),mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
+const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['consulta_processual','🔎 CONSULTA PROCESSUAL'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte'],['painel_admin','🛠️ Painel administrativo'],['crie_sua_ideia','💡 CRIE SUA IDEIA']];
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
@@ -101,11 +119,36 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const brl=v=>'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});
 const dbr=s=>{if(!s)return'';let p=String(s).slice(0,10).split('-');return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:s};
 async function api(u,m='GET',b){let r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:b?JSON.stringify(b):undefined});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Erro');return d}
-async function entrar(){try{salvar(await api('/api/login','POST',{username:u.value,password:p.value,mfa_code:mfa.value}))}catch(e){msg.textContent=e.message}}
-async function cadastrar(){try{salvar(await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value}))}catch(e){msg.textContent=e.message}}
-function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
+function verSenha(id,btn){let el=document.getElementById(id);el.type=el.type=='password'?'text':'password';btn.textContent=el.type=='password'?'👁️':'🙈'}
+let promptInstalar=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstalar=e});
+async function instalarAtalho(){registrarSW();if(promptInstalar){promptInstalar.prompt();let r=await promptInstalar.userChoice;if(r.outcome=='accepted')return alert('✅ Atalho criado na área de trabalho.');}
+alert('Para colocar o atalho na área de trabalho:\n\n📱 Celular Android (Chrome): toque nos ⋮ no canto superior → Instalar aplicativo / Adicionar à tela inicial.\n🍎 iPhone (Safari): Compartilhar → Adicionar à Tela de Início.\n💻 Computador (Chrome/Edge): ícone de instalar na barra de endereço → Instalar.')}
+async function consultarCepCadastro(){let cep=document.getElementById('ccep').value.replace(/\D/g,'');let m=document.getElementById('ccepMsg');
+if(cep.length!=8){m.textContent='Digite o CEP com 8 números.';return}m.textContent='🔎 Consultando CEP nos Correios (ViaCEP)…';
+try{let r=await fetch('/api/cep/'+cep);let d=await r.json();if(!r.ok)throw Error(d.detail||'CEP não encontrado.');
+document.getElementById('cendereco').value=[d.logradouro,d.bairro].filter(Boolean).join(', ');
+document.getElementById('ccidade').value=d.cidade||'';document.getElementById('cuf').value=d.uf||'';
+m.textContent='✅ CEP encontrado: '+[d.logradouro,d.bairro,d.cidade+'/'+d.uf].filter(Boolean).join(' · ')+'. Confira o número do imóvel.'}catch(e){m.textContent='⚠️ '+e.message}}
+async function gerarLinkDemo(){try{let d=await api('/api-admin/gerar-link-demo','POST',{nome:gl_nome.value,email:gl_email.value,whatsapp:gl_whats.value,dias:+gl_dias.value||14});
+glOut.innerHTML=`<p><b>Link DEMO ${d.dias} dias (copiar e enviar):</b></p><textarea readonly rows="3" onclick="this.select()">${esc(d.link)}</textarea>
+<button class="gold" onclick="navigator.clipboard&&navigator.clipboard.writeText('${d.link}');alert('Link copiado!')">📋 Copiar link</button>
+${d.whatsapp_link?`<a target="_blank" rel="noopener" href="${d.whatsapp_link}"><button>💬 Enviar pelo WhatsApp</button></a>`:''}
+<p class="mut">Mensagem pronta:</p><textarea readonly rows="6" onclick="this.select()">${esc(d.mensagem)}</textarea>`}catch(e){alert(e.message)}}
+async function assinanteAcao(id,tipo,ativo){try{await api('/api-admin/assinantes/'+id,'PATCH',tipo=='dias'?{dias:14}:{ativo:!!ativo});abrir('painel_admin')}catch(e){alert(e.message)}}
+const b64urlBuf=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)).buffer;
+const bufB64url=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function cadastrarDigital(){try{if(!window.PublicKeyCredential)return;
+let cred=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'ADVOCACIA PRO'},user:{id:crypto.getRandomValues(new Uint8Array(16)),name:localStorage.getItem('adv_usuario')||'cliente',displayName:'ADVOCACIA PRO'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},timeout:60000}});
+if(cred)localStorage.setItem('adv_digital_id',bufB64url(cred.rawId))}catch(e){}}
+async function entrarDigital(){let id=localStorage.getItem('adv_digital_id'),t=localStorage.getItem('adv_tok');
+if(!id||!t)return alert('Digital ainda não cadastrada neste aparelho. Entre com e-mail e senha uma vez; o sistema cadastra a digital/rosto deste aparelho para as próximas entradas.');
+try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:b64urlBuf(id)}],userVerification:'required',timeout:60000}});
+tok=t;let d=await api('/api/me');salvar({...d,token:t})}catch(e){alert('Não consegui confirmar a digital/rosto neste aparelho. Entre com e-mail e senha. '+e.message)}}
+async function entrar(){try{salvar(await api('/api/login','POST',{username:u.value,password:p.value,mfa_code:mfa.value}));if(!localStorage.getItem('adv_digital_id'))cadastrarDigital()}catch(e){msg.textContent=e.message}}
+async function cadastrar(){if(csenha.value!=csenha2.value){msg.textContent='As senhas não conferem. Repita a mesma senha.';return}try{let d=await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,cep:ccep.value,endereco:cendereco.value,cidade:ccidade.value,uf:cuf.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value,convite:new URLSearchParams(location.search).get('convite')||''});localStorage.setItem('adv_usuario',cemail.value);salvar(d);cadastrarDigital();instalarAtalho()}catch(e){msg.textContent=e.message}}
+function salvar(d){tok=d.token;window.meuPapel=d.role||d.papel||'';localStorage.setItem('adv_tok',tok);if(d.usuario)localStorage.setItem('adv_usuario',d.usuario);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
 demo.textContent=(d.empresa?d.empresa+' · ':'')+(d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'');
-menu.innerHTML=MODS.map(m=>m[0]=='crie_sua_ideia'?`<button id="btnCrieSuaIdeia" style="background:var(--gold);color:#111;font-weight:900;border-radius:10px;padding:14px;margin-top:10px" onclick="abrir('crie_sua_ideia')">💡 CRIE SUA IDEIA</button>`:`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat();conferirPushDiario();verificarAlertasAgendaTopo();setInterval(verificarAlertasAgendaTopo,300000)}
+menu.innerHTML=MODS.filter(m=>m[0]!='painel_admin'||window.meuPapel=='Administrador').map(m=>m[0]=='crie_sua_ideia'?`<button id="btnCrieSuaIdeia" style="background:var(--gold);color:#111;font-weight:900;border-radius:10px;padding:14px;margin-top:10px" onclick="abrir('crie_sua_ideia')">💡 CRIE SUA IDEIA</button>`:`<button data-mod="${m[0]}" onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat();conferirPushDiario();verificarAlertasAgendaTopo();setInterval(verificarAlertasAgendaTopo,300000)}
 function sair(){localStorage.removeItem('adv_tok');location.reload()}
 async function buscar(){let d=await api('/api/busca?q='+encodeURIComponent(busca.value));conteudo.innerHTML='<div class="card"><h3>🔎 Resultados</h3>'+(d.items.map(x=>`<p><b>${esc(x.module)}:</b> ${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||'')}</p>`).join('')||'Nada encontrado.')+'</div>'}
 async function notificacoes(){if(!tok)return alert('Entre no sistema para ver as notificações.');
@@ -239,7 +282,7 @@ function linksPrincipaisPJe(){
  '<span class="mut">Instale também o driver do token/cartão indicado pela certificadora. Nunca digite a senha do certificado neste sistema.</span></p></div>';
 }
 async function abrir(m){mod=m;editId=null;document.body.classList.remove('menuaberto');
-document.querySelectorAll('#menu button').forEach((b,i)=>{if(MODS[i][0]!='crie_sua_ideia')b.className=MODS[i][0]==m?'on':''});
+document.querySelectorAll('#menu button').forEach(b=>{if(b.dataset.mod)b.className=b.dataset.mod==m?'on':''});
 try{
 if(m=='dashboard'){let d=await api('/api/dashboard3');sino.textContent=(d.prazos_vencidos.length+d.prazos_24h.length)?' ('+(d.prazos_vencidos.length+d.prazos_24h.length)+')':'';
 let cards=[['⚖️ Processos ativos',d.processos_ativos,'processos'],['Encerrados',d.encerrados,'processos'],['⏰ Prazos vencidos',d.prazos_vencidos.length,'agenda'],['Prazos em 24h',d.prazos_24h.length,'agenda'],['Audiências da semana',d.audiencias_semana.length,'agenda'],['👥 Clientes',d.clientes,'clientes'],['📄 Documentos',d.documentos,'documentos'],['📎 Anexos',d.anexos,'processos'],['🤝 Atendimentos',d.atendimentos,'atendimentos'],['📰 Publicações',d.publicacoes,'publicacoes'],['✅ Tarefas pendentes',d.tarefas_pendentes.length,'agenda'],['💰 A receber',brl(d.receber),'financeiro'],['Recebido',brl(d.recebido),'financeiro'],['Inadimplentes',d.inadimplentes.length,'financeiro']];
@@ -263,6 +306,18 @@ if(m=='consulta_processual'){try{let advPje=await api('/api/registros/advogados'
 <button type="button" id="btnConsultaProcessual" class="gold" onclick="consultarProcessual(this)" style="width:100%">🔎 Consultar processos</button>
 <div id="consultaProcessualOut"></div>
 <p class="mut">O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais): a descoberta é pelo <b>nome completo</b> nas publicações dos últimos 2 anos e o CPF/CNPJ ajuda a conferir. Ausência de publicação não prova que não existe processo. Tudo fica guardado na pasta de consulta.</p></div>`;return}
+if(m=='painel_admin'){let ass=[];try{ass=(await api('/api-admin/assinantes')).items}catch(e){conteudo.innerHTML='<div class="card"><h3>🛠️ Painel administrativo</h3><p>'+esc(e.message)+'</p></div>';return}
+conteudo.innerHTML=`<div class="card"><h3>🛠️ Painel administrativo — gerador de link DEMO</h3>
+<p class="mut">Gere o link de teste para o cliente: ele abre, toca em <b>NÃO SOU CLIENTE</b>, confere nome/e-mail/WhatsApp, informa o CEP (lupa Correios) e cria login e senha (repetida). Teste padrão <b>14 dias</b>, sem valores, painel isolado. Link vale 30 dias para cadastrar.</p>
+<label style="display:block;margin:8px 0"><b>Nome do cliente</b><input id="gl_nome" placeholder="Nome completo"></label>
+<label style="display:block;margin:8px 0"><b>E-mail do cliente</b><input id="gl_email" type="email" placeholder="cliente@email.com"></label>
+<label style="display:block;margin:8px 0"><b>WhatsApp do cliente</b><input id="gl_whats" placeholder="(99) 99999-9999" inputmode="tel"></label>
+<label style="display:block;margin:8px 0"><b>Dias de teste</b><input id="gl_dias" type="number" value="14" min="1" max="60"></label>
+<button class="gold" style="width:100%;padding:16px;font-size:18px" onclick="gerarLinkDemo()">🔗 Gerar link DEMO</button>
+<div id="glOut"></div></div>
+<div class="card"><h3>👥 Clientes/assinantes (${ass.length})</h3>
+${ass.map(x=>`<p><b>${esc(x.nome||x.email)}</b> · ${esc(x.empresa||'')} · ${esc(x.email)}${x.whatsapp?' · WhatsApp '+esc(mascaraTel(x.whatsapp)):''}${x.cidade?' · '+esc(x.cidade)+'/'+esc(x.uf||''):''}<br><span class="mut">${esc(x.papel)} · ${x.ativo?'ativo':'bloqueado'}${x.demo_ate?' · DEMO até '+dbr(x.demo_ate):''}</span>
+<button class="sm" onclick="assinanteAcao(${x.id},'dias')">+14 dias</button> <button class="sm ghost" onclick="assinanteAcao(${x.id},'ativo',${x.ativo?0:1})">${x.ativo?'Bloquear':'Desbloquear'}</button></p>`).join('')||'<p class="mut">Nenhum cliente ainda.</p>'}</div>`;return}
 if(m=='crie_sua_ideia'){conteudo.innerHTML=`<div class="card"><h3>💡 CRIE SUA IDEIA — conversa com o Rafael</h3>
 <p class="mut">Fale com o <b>Rafael</b>: escreva, fale no microfone ou anexe um print/foto. Ele responde na hora, faz já o ajuste individual da sua conta (tema/cor, só para você) e erro/bug entra como <b>reparo automático, sem autorização</b>. Mudança maior de formulário/programação fica registrada e só é feita se o administrador Renilson autorizar; fora do sistema ele não faz.</p>
 <div id="msgs" style="max-height:52vh;overflow:auto"></div>
