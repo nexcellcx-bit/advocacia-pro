@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.12.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.14.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -82,7 +82,7 @@ const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
 clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
-agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','situacao_reu','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
+agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','situacao_reu','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','cliente_id','advogado','advogado_id','tipo','categoria','tipo_acao','processo','abrangencia','forma_pagamento','valor','entrada','parcelas','vencimento','assinatura','status','observacao'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
 const mascaraTel=v=>{let d=String(v||'').replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);d=d.slice(0,11);
@@ -418,6 +418,73 @@ ${x.observacao?'<br><span class="mut">'+esc(x.observacao)+'</span>':''}
 filtrarClientesAgenda();
 let q=new URLSearchParams(location.search).get('agenda');if(q)setTimeout(()=>abrirAgendaItem(+q),300);
 return}
+
+if(m=='financeiro'){let cli=await api('/api/registros/clientes');let adv=await api('/api/registros/advogados');cache.clientes=cli.items;cache.advogados=adv.items;
+let selF=(id,label,opts)=>`<label style="display:block;margin:8px 0"><b>${label}</b><select id="f_${id}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
+let campoF=(id,label,ph)=>`<label style="display:block;margin:8px 0"><b>${label}</b><input id="f_${id}" placeholder="${ph||''}"></label>`;
+let totalReceber=d.items.filter(x=>x.tipo=='receber'&&x.status!='pago').reduce((a,x)=>a+Number(x.valor||0),0);
+conteudo.innerHTML=`<div class="card"><h3>💰 Financeiro — Acordo de honorários com o advogado</h3>
+<p class="mut">Aqui se acerta o <b>valor dos honorários</b> do processo. Pesquise o cliente já cadastrado por <b>CPF/CNPJ ou nome</b>, marque o tipo de ação, a abrangência e a forma de pagamento. O sistema gera o <b>documento de compromisso</b> para o cliente assinar — <b>manual</b> (imprimir) ou <b>digital</b> pelo link/QR Code no celular.</p>
+<p><b>A receber em aberto: ${brl(totalReceber)}</b></p>
+<h4>🔎 Cliente já cadastrado</h4>
+<div class="grid"><div><label style="display:block;margin:8px 0"><b>Pesquisar por CPF/CNPJ ou nome</b>
+<input id="buscaClienteHonorarios" placeholder="🔎 Digite o CPF ou o nome do cliente" oninput="filtrarClientesHonorarios()"></label></div>
+<div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" onclick="filtrarClientesHonorarios()" style="width:100%">🔎 Pesquisar cliente</button></label></div></div>
+<div id="resultadosClienteHonorarios"></div><div id="clienteHonorariosResumo"></div>
+<input id="f_cliente" type="hidden"><input id="f_cliente_id" type="hidden">
+<h4>👨‍⚖️ Advogado</h4>
+<label style="display:block;margin:8px 0"><b>Advogado (cadastro Advogados / OAB)</b>
+<select id="selAdvogadoHonorarios" onchange="document.getElementById('f_advogado_id').value=this.value;document.getElementById('f_advogado').value=this.selectedOptions[0].dataset.nome||''">
+<option value="">Selecione o advogado</option>${adv.items.map(x=>`<option value="${x.id}" data-nome="${esc(x.nome||'')}">${esc(x.nome||'')}${x.oab?' — OAB '+(x.seccional?esc(x.seccional)+' ':'')+esc(x.oab):''}</option>`).join('')}</select></label>
+<input id="f_advogado" type="hidden"><input id="f_advogado_id" type="hidden">
+<h4>⚖️ Tipo de ação</h4>
+${selF('tipo_acao','Marque o tipo de ação',['Criminal','Tributária','Família','Cível','Trabalhista','Previdenciária','Outra'])}
+<div class="grid">${campoF('processo','Número do processo (CNJ, se já houver)','0000000-00.0000.0.00.0000')}
+${campoF('descricao','Descrição do caso','Ex.: defesa na ação penal / inventário')}</div>
+<h4>💰 Valor do acordo</h4>
+<div class="grid">${campoF('valor','Valor total do acordo (R$)','Ex.: 10.000,00')}
+${selF('abrangencia','Abrangência do acordo',['Somente 1ª instância','1ª e 2ª instância','Até o final do processo'])}</div>
+<h4>💳 Forma de pagamento</h4>
+${selF('forma_pagamento','Como o cliente vai pagar',['Integral (à vista)','Parte do valor (entrada) + parcelas','Cartão de crédito','Pix','Boleto','Transferência','Dinheiro','Outra forma de pagamento'])}
+<div class="grid">${campoF('entrada','Entrada / parte do valor (R$)','Ex.: 3.000,00')}
+${campoF('parcelas','Parcelas restantes','Ex.: 7')}</div>
+<div class="grid">${campoF('vencimento','Vencimento','Ex.: todo dia 10')}
+${campoF('cidade','Cidade da assinatura','Ex.: Caxias/MA')}</div>
+<h4>✍️ Assinatura do cliente</h4>
+${selF('assinatura','Como o cliente vai assinar',['digital','manual'])}
+<p class="mut"><b>Digital:</b> gera link/QR Code IDEIA CERT para assinar pelo celular. <b>Manual:</b> imprime o documento para assinar no papel.</p>
+<label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações do acordo"></textarea></label>
+<button class="gold" onclick="gerarAcordoHonorarios()">💰 Gerar acordo de honorários e documento p/ assinar</button> <span id="editInfo" class="mut"></span>
+<div id="honorariosOut"></div></div>
+<div class="card"><h3>📋 Lançamentos e acordos</h3>
+${d.items.map(x=>`<p><b>${esc(x.descricao||'Lançamento')}</b> · ${esc(x.cliente||'')}<br><span class="mut">${esc(x.tipo_acao||x.categoria||'')} ${x.abrangencia?'· '+esc(x.abrangencia):''} · <b>${brl(x.valor)}</b> · ${esc(x.forma_pagamento||'')} · <b>${esc(x.status||'')}</b>${x.vencimento?' · venc. '+esc(x.vencimento):''}</span>
+<br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum lançamento ainda.'}</div>`;filtrarClientesHonorarios();return}
+
+if(m=='whatsapp'){let w=await api('/api/whatsapp/status');let cli=await api('/api/registros/clientes');cache.clientes=cli.items;cache.whatsapp=w;
+let qrHtml=w.qr?(String(w.qr).startsWith('data:')||String(w.qr).startsWith('http')?`<img alt="QR Code WhatsApp" style="max-width:280px;width:100%" src="${esc(w.qr)}">`:`<pre style="word-break:break-all">${esc(w.qr)}</pre>`):'';
+conteudo.innerHTML=`<div class="card"><h3>💬 WhatsApp — modo linha PRO (QR Code, sessão, fila e automações)</h3>
+<p class="mut">${esc(w.aviso)}</p>
+<p><b>${w.connected?'✅':'⚠️'} ${esc(w.status_label)}</b>${w.phone?' · '+esc(mascaraTel(w.phone)):''}<br>
+<span class="mut">Sessão do escritório: ${esc(w.sessao)} · conector instalado: ${w.connector_installed?'sim':'não'} · na fila: <b>${w.na_fila}</b></span>
+${w.error?'<br><span class="mut">'+esc(w.error)+'</span>':''}</p>
+<div id="waQr">${qrHtml}</div>
+<p><button class="gold" onclick="conectarWhatsApp()">📷 Gerar QR Code / conectar</button>
+<button class="ghost" onclick="abrir('whatsapp')">⟳ Atualizar status</button>
+<button class="danger" onclick="desconectarWhatsApp()">Desconectar</button>
+<button onclick="processarFilaWhatsApp()">▶ Processar fila (${w.na_fila})</button></p>
+<p class="mut">Para conectar: toque em Gerar QR Code e escaneie com o celular do escritório (WhatsApp → Aparelhos conectados). Sem conector ligado, o QR não é fingido e as mensagens ficam na fila.</p></div>
+<div class="card"><h3>✉️ Enviar mensagem</h3>
+<label style="display:block;margin:8px 0"><b>Cliente cadastrado</b><select id="waCliente"><option value="">Selecione o cliente</option>${cli.items.map(x=>`<option value="${x.id}">${esc(x.nome||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</option>`).join('')}</select></label>
+<label style="display:block;margin:8px 0"><b>Tipo / automação</b><select id="waTipo">${Object.entries(w.rotulos_automacoes).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+<label style="display:block;margin:8px 0"><b>Mensagem</b><textarea id="waMensagem" placeholder="Ex.: Olá, lembrete da sua audiência amanhã."></textarea></label>
+<button class="gold" onclick="enviarWhatsApp()">💬 Enviar / enfileirar</button>
+<div id="waOut"></div></div>
+<div class="card"><h3>🤖 Automações</h3>
+${Object.entries(w.rotulos_automacoes).map(([k,v])=>`<label style="display:block;margin:6px 0"><input type="checkbox" class="waAuto" value="${k}" ${w.automacoes[k]?'checked':''} style="width:auto"> ${esc(v)}</label>`).join('')}
+<button class="gold" onclick="salvarAutomacoesWhatsApp()">💾 Salvar automações</button></div>
+<div class="card"><h3>📋 Fila e histórico</h3>
+${w.fila.map(x=>`<p><b>${esc(x.cliente||'')}</b> · ${esc(mascaraTel(x.telefone||''))} · <b>${esc(x.status||'')}</b><br><span class="mut">${esc(x.tipo||'')} · tentativas ${x.tentativas||0}${x.erro?' · '+esc(x.erro):''}</span><br>${esc(x.mensagem||'')}
+${x.link_whatsapp_web?`<br><a target="_blank" rel="noopener" href="${x.link_whatsapp_web}"><button class="sm">💬 Enviar pelo WhatsApp Web</button></a>`:''}</p>`).join('')||'Nenhuma mensagem na fila ainda.'}</div>`;return}
 if(m=='publicacoes'){let q=await api('/api/publicacoes/quadro');cache.publicacoes=q.items;cache.advogados=q.advogados;cache.clientes=q.clientes;
 let col=(titulo,lista)=>'<div class="col"><b>'+titulo+' ('+lista.length+')</b>'+(lista.map(x=>{let whats=String(x.cliente_whatsapp||'').replace(/\D/g,'');if(whats&&!whats.startsWith('55'))whats='55'+whats;
 let texto='Olá '+(x.cliente||'')+', nova publicação/intimação do seu processo '+(x.processo||'')+' ('+(x.tribunal||'')+', '+dbr(x.data)+'). O escritório já está acompanhando e entrará em contato sobre os próximos passos.';
@@ -816,7 +883,7 @@ document.getElementById('defesaOut').scrollIntoView({behavior:'smooth'})}catch(e
 async function gerarLinkAssinatura(){if(!defesaDocs)return alert('Contrate a defesa primeiro para gerar contrato e procuração.');
 let out=document.getElementById('assinaturaOut');out.innerHTML='<p class="mut">Gerando link e QR Code de assinatura…</p>';
 try{let d=await api('/api/assinatura-ideia-cert/criar','POST',{cliente_id:defesaDocs.cliente_id||+document.getElementById('f_cliente_id').value,contrato_id:defesaDocs.contrato_id,procuracao_id:defesaDocs.procuracao_id});
-let whats='https://wa.me/?text='+encodeURIComponent('Olá '+d.cliente+', assine o contrato de honorários e a procuração pelo celular (IDEIA CERT): '+d.link);
+let whats='https://wa.me/?text='+encodeURIComponent('Olá '+d.cliente+', assine os documentos do acordo pelo celular (IDEIA CERT): '+d.link);
 out.innerHTML=`<div class="card"><h4>✍️ Assinatura IDEIA CERT — ${esc(d.cliente)}</h4>
 <p class="mut">${esc(d.aviso)}</p>
 <div style="max-width:260px;margin:auto">${d.qr_svg||''}</div>
@@ -824,7 +891,7 @@ out.innerHTML=`<div class="card"><h4>✍️ Assinatura IDEIA CERT — ${esc(d.cl
 <p><button class="sm gold" onclick="navigator.clipboard.writeText('${d.link}');alert('Link de assinatura copiado')">Copiar link</button>
 <a class="sm" target="_blank" rel="noopener" href="${whats}"><button class="sm">💬 Enviar pelo WhatsApp</button></a>
 <button class="sm ghost" onclick="verStatusAssinatura()">Ver status da assinatura</button></p>
-<p class="mut">${esc(d.certificado.tipo)}<br>Hash contrato: <code>${esc(d.hash_contrato.slice(0,24))}…</code> · Hash procuração: <code>${esc(d.hash_procuracao.slice(0,24))}…</code></p>
+<p class="mut">${esc(d.certificado.tipo)}<br>Hash contrato: <code>${esc(d.hash_contrato.slice(0,24))}…</code> · Hash documento 2: <code>${esc(d.hash_procuracao.slice(0,24))}…</code></p>
 <div id="assinaturaStatus"></div></div>`;out.scrollIntoView({behavior:'smooth'})}
 catch(e){out.innerHTML='';alert(e.message)}}
 async function verStatusAssinatura(){let d=await api('/api/assinatura-ideia-cert/status');
@@ -840,6 +907,48 @@ w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 textos.map((t,i)=>'<div class="cab"><b>ADVOCACIA PRO</b><span>IDEIA TECNOLOGIA · Inteligência jurídica. Gestão sem complicação.</span></div><div class="doc'+(i<textos.length-1?' quebra':'')+'">'+esc(t)+'</div>').join('')+
 '</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),400)}
 
+
+function filtrarClientesHonorarios(){let el=document.getElementById('buscaClienteHonorarios');if(!el)return;let q=(el.value||'').toLowerCase();let qd=q.replace(/\D/g,'');
+let lista=(cache.clientes||[]).filter(x=>!q||((x.nome||'').toLowerCase().includes(q)||(qd&&String(x.documento||'').replace(/\D/g,'').includes(qd))||String(x.whatsapp||x.telefone||'').includes(q))).slice(0,20);
+document.getElementById('resultadosClienteHonorarios').innerHTML=lista.map(x=>`<p><button type="button" class="sm gold" onclick="selecionarClienteHonorarios(${x.id})">🔎 Selecionar</button> <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</p>`).join('')||'<p class="mut">Nenhum cliente encontrado. Cadastre o cliente em Clientes e volte para pesquisar por CPF ou nome.</p>'}
+function selecionarClienteHonorarios(id){let x=(cache.clientes||[]).find(c=>c.id==id);if(!x)return;
+document.getElementById('f_cliente').value=x.nome||'';document.getElementById('f_cliente_id').value=x.id;
+document.getElementById('buscaClienteHonorarios').value=x.nome||'';
+document.getElementById('clienteHonorariosResumo').innerHTML=`<div class="card"><b>✅ Cliente selecionado: ${esc(x.nome||'')}</b><br><span class="mut">${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))} · ${esc(x.email||'')}<br>${esc(x.endereco||'')}</span></div>`}
+let honorariosDocs=null;
+async function gerarAcordoHonorarios(){let ids=['cliente_id','advogado_id','tipo_acao','processo','descricao','valor','abrangencia','forma_pagamento','entrada','parcelas','vencimento','cidade','assinatura','observacao'];
+let data={};ids.forEach(c=>{let el=document.getElementById('f_'+c);data[c]=el?el.value:''});
+if(!data.cliente_id)return alert('Pesquise por CPF ou nome 🔎 e selecione o cliente já cadastrado.');
+if(!data.valor)return alert('Informe o valor do acordo de honorários.');
+let dg=String(data.processo||'').replace(/\D/g,'');if(dg&&dg.length!=20)return alert('Número do processo incompleto: são 20 números, ou deixe vazio.');
+data.processo=mascaraCnj(data.processo);data.cliente_id=+data.cliente_id;data.advogado_id=+data.advogado_id||0;
+try{let d=await api('/api/financeiro/honorarios/acordo','POST',data);honorariosDocs=d;defesaDocs=d;
+document.getElementById('honorariosOut').innerHTML=`<hr><p><b>✅ Acordo de honorários gerado para ${esc(d.cliente)}</b> — ${brl(d.valor)}. ${esc(d.aviso)}</p>
+<button class="gold" onclick="imprimirAcordoHonorarios()">🖨️ Imprimir p/ assinatura manual</button>
+<p><button class="gold" onclick="gerarLinkAssinatura()">✍️ Gerar link/QR p/ cliente assinar digital (IDEIA CERT)</button></p>
+<div id="assinaturaOut"></div>
+<details open><summary><b>Ver documento de compromisso</b></summary><pre>${esc(d.documento)}</pre></details>
+<details><summary><b>Ver termo de compromisso</b></summary><pre>${esc(d.compromisso)}</pre></details>`;
+document.getElementById('honorariosOut').scrollIntoView({behavior:'smooth'})}catch(e){alert(e.message)}}
+function imprimirAcordoHonorarios(){if(!honorariosDocs)return alert('Gere o acordo primeiro.');
+let w=window.open('','_blank');if(!w)return alert('O navegador bloqueou a janela de impressão. Permita pop-ups e toque de novo.');
+w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>ADVOCACIA PRO — Acordo de honorários</title>'+
+'<style>@page{size:A4;margin:2.2cm}body{font-family:Georgia,serif;font-size:13pt;line-height:1.6;color:#111}.doc{white-space:pre-wrap;text-align:justify}.quebra{page-break-after:always}.cab{text-align:center;border-bottom:2px solid #b8860b;padding-bottom:8px;margin-bottom:24px;font-family:Arial,sans-serif}.cab b{font-size:16pt;color:#0a1f44}.cab span{display:block;font-size:10pt;color:#555}</style></head><body>'+
+[honorariosDocs.documento,honorariosDocs.compromisso].map((t,i)=>'<div class="cab"><b>ADVOCACIA PRO</b><span>IDEIA TECNOLOGIA · Inteligência jurídica. Gestão sem complicação.</span></div><div class="doc'+(i==0?' quebra':'')+'">'+esc(t)+'</div>').join('')+'</body></html>');
+w.document.close();w.focus();setTimeout(()=>w.print(),400)}
+
+async function conectarWhatsApp(){try{let d=await api('/api/whatsapp/conectar','POST',{});alert(d.status_label);abrir('whatsapp')}catch(e){alert(e.message)}}
+async function desconectarWhatsApp(){if(!confirm('Desconectar o WhatsApp do escritório?'))return;try{let d=await api('/api/whatsapp/desconectar','POST',{});alert(d.status_label);abrir('whatsapp')}catch(e){alert(e.message)}}
+async function processarFilaWhatsApp(){try{let d=await api('/api/whatsapp/processar-fila','POST',{});alert('Fila processada: '+d.processadas+' mensagem(ns), '+d.enviadas+' enviada(s).');abrir('whatsapp')}catch(e){alert(e.message)}}
+async function enviarWhatsApp(){let cliente_id=+document.getElementById('waCliente').value||0;
+let mensagem=document.getElementById('waMensagem').value.trim();if(!cliente_id)return alert('Selecione o cliente cadastrado.');
+if(!mensagem)return alert('Escreva a mensagem.');
+try{let d=await api('/api/whatsapp/enviar','POST',{cliente_id,mensagem,tipo:document.getElementById('waTipo').value});
+document.getElementById('waOut').innerHTML='<p><b>Status: '+esc(d.status)+'</b>'+(d.erro?'<br><span class="mut">'+esc(d.erro)+'</span>':'')+
+(d.link_whatsapp_web?'<br><a target="_blank" rel="noopener" href="'+d.link_whatsapp_web+'"><button class="sm">💬 Enviar pelo WhatsApp Web</button></a>':'')+'</p>';
+setTimeout(()=>abrir('whatsapp'),1200)}catch(e){alert(e.message)}}
+async function salvarAutomacoesWhatsApp(){let automacoes={};document.querySelectorAll('.waAuto').forEach(c=>automacoes[c.value]=c.checked);
+try{await api('/api/whatsapp/automacoes','PUT',{automacoes});alert('✅ Automações do WhatsApp salvas.')}catch(e){alert(e.message)}}
 function filtrarClientesAgenda(){let el=document.getElementById('buscaClienteAgenda');if(!el)return;let q=(el.value||'').toLowerCase();
 let lista=(cache.clientes||[]).filter(x=>!q||((x.nome||'')+' '+(x.documento||'')+' '+(x.telefone||'')+' '+(x.whatsapp||'')).toLowerCase().includes(q)).slice(0,20);
 document.getElementById('resultadosClienteAgenda').innerHTML=lista.map(x=>`<p><button type="button" class="sm gold" onclick="selecionarClienteAgenda(${x.id})">🔎 Selecionar</button> <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</p>`).join('')||'<p class="mut">Nenhum cliente encontrado. Cadastre o cliente em Clientes e volte para pesquisar com a lupa.</p>'}

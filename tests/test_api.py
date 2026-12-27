@@ -307,7 +307,7 @@ def test_agenda_moderna_vespera_push():
  amanha=(datetime.now(ZoneInfo("America/Fortaleza")).date()+timedelta(days=1)).isoformat()
  r=c.post("/api/login",json={"username":"admin","password":"admin123"})
  h={"Authorization":"Bearer "+r.json()["token"]}
- cli=c.post("/api/registros/clientes",json={"data":{"nome":"Carlos Cliente","documento":"529.982.247-25","whatsapp":"(99) 98888-7777","email":"carlos@teste.com","endereco":"Rua A, Caxias/MA"}},headers=h).json()
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Carlos Cliente","whatsapp":"(99) 98888-7777","email":"carlos@teste.com","endereco":"Rua A, Caxias/MA"}},headers=h).json()
  pr=c.post("/api/registros/processos",json={"data":{"numero_cnj":"00000092320268100001","cliente":"Carlos Cliente","cliente_id":cli["id"],"status":"ativo"}},headers=h).json()
  # sem cliente selecionado recusa; cliente inexistente 404
  assert c.post("/api/agenda",json={"data":{"tipo":"audiência"}},headers=h).status_code==400
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.12.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.14.0"]:
   assert txt in page,txt
 
 
@@ -378,3 +378,54 @@ def test_publicacoes_quadro_importar_djen_push():
  q2=c.get("/api/publicacoes/quadro",headers=h).json();assert q2["config"]["email_advogado"]=="dra@escritorio.com" and q2["config"]["token_salvo"]
  page=c.get("/").text
  for txt in ["Publicações e intimações — quadro","Importar publicações do DJEN","E-mail e token da API do advogado","importarPublicacoesDjen","salvarConfigPublicacoes","statusPublicacao","push automático"]:assert txt in page,txt
+
+def test_financeiro_acordo_honorarios_assinatura():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dr Honorários","oab":"77777","seccional":"MA"}},headers=h).json()
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Honorários","whatsapp":"(99) 95555-4444"}},headers=h).json()
+ bad=c.post("/api/financeiro/honorarios/acordo",json={"cliente_id":cli["id"],"valor":""},headers=h);assert bad.status_code==400
+ bad2=c.post("/api/financeiro/honorarios/acordo",json={"cliente_id":999999,"valor":"10.000,00"},headers=h);assert bad2.status_code==404
+ d=c.post("/api/financeiro/honorarios/acordo",json={"cliente_id":cli["id"],"advogado_id":adv["id"],"tipo_acao":"Criminal",
+  "processo":"0000011-23.2026.8.10.0001","valor":"10.000,00","abrangencia":"1ª e 2ª instância",
+  "forma_pagamento":"Parte do valor (entrada) + parcelas","entrada":"3.000,00","parcelas":"7","vencimento":"todo dia 10",
+  "cidade":"Caxias/MA","assinatura":"digital"},headers=h)
+ assert d.status_code==201,d.text;j=d.json();assert j["valor"]==10000
+ assert "R$ 10.000,00" in j["documento"] and "1ª e 2ª instância" in j["documento"] and "entrada de R$ 3.000,00" in j["documento"]
+ assert "TERMO DE COMPROMISSO" in j["compromisso"] and "OAB/MA" in j["documento"]
+ fins=c.get("/api/registros/financeiro",headers=h).json()["items"]
+ fin=[x for x in fins if x["id"]==j["financeiro_id"]][0]
+ assert fin["tipo_acao"]=="Criminal" and fin["abrangencia"]=="1ª e 2ª instância" and fin["valor"]==10000
+ # assinatura digital link/QR sobre acordo + compromisso
+ env=c.post("/api/assinatura-ideia-cert/criar",json={"cliente_id":cli["id"],"contrato_id":j["contrato_id"],"procuracao_id":j["compromisso_id"]},headers=h)
+ assert env.status_code==201,env.text;e=env.json();assert "/assinar/" in e["link"] and e["qr_svg"]
+ token=e["link"].rsplit("/",1)[1]
+ page_ass=c.get("/assinar/"+token).text;assert "Acordo de honorários" in page_ass
+ ok=c.post("/assinar/"+token+"/assinar",json={"nome":"Cliente Honorários","documento":"52998224725","telefone":"(99) 95555-4444",
+  "leu_contrato":True,"leu_procuracao":True,"aceite":True,"sem_biometria":True})
+ assert ok.status_code==200,ok.text;assert ok.json()["status"]=="assinado"
+ page=c.get("/").text
+ for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
+  "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
+  "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.14.0"]:assert txt in page,txt
+
+def test_whatsapp_linha_pro_qr_fila_automacoes():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Whats","whatsapp":"(99) 94444-3333"}},headers=h).json()
+ st=c.get("/api/whatsapp/status",headers=h).json()
+ assert st["sessao"].startswith("advocacia-") and "audiencia_vespera" in st["automacoes"]
+ if not st["connector_installed"]:
+  assert not st["connected"] and not st["qr"] and "fila" in st["status_label"]
+  assert c.post("/api/whatsapp/conectar",json={},headers=h).status_code==503
+ d=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"Lembrete da audiência amanhã.","tipo":"audiencia_vespera"},headers=h)
+ assert d.status_code==201,d.text;j=d.json()
+ assert j["status"] in ("aguardando conector","enviada","erro ao enviar") and "wa.me/5599944443333" in j["link_whatsapp_web"]
+ f=c.post("/api/whatsapp/processar-fila",json={},headers=h).json();assert "fila" in f
+ a=c.put("/api/whatsapp/automacoes",json={"automacoes":{"audiencia_vespera":False}},headers=h).json()
+ assert a["automacoes"]["audiencia_vespera"] is False
+ bloqueada=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"oi","tipo":"audiencia_vespera"},headers=h)
+ assert bloqueada.status_code==400
+ c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
+ page=c.get("/").text
+ for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.14.0"]:assert txt in page,txt

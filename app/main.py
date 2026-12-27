@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.12.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.14.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -22,7 +22,7 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas","assinaturas"}
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas","assinaturas","whatsapp_config"}
 ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
 INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
 def now():return datetime.now(timezone.utc)
@@ -636,7 +636,7 @@ class DefesaIn(BaseModel):
  cidade:str="";substabelecer:str="com reserva de poderes";observacao:str=""
 def _fmt_brl(v):
  try:
-  n=float(str(v).replace(".","").replace(",","."))
+  n=float(v) if isinstance(v,(int,float)) else float(str(v).replace(".","").replace(",","."))
   return "R$ "+f"{n:,.2f}".replace(",","X").replace(".",",").replace("X",".")
  except Exception:return str(v or "[valor]")
 @app.post("/api/defesa-criminal/contratar",status_code=201)
@@ -734,6 +734,242 @@ CPF/CNPJ {doc} — OUTORGANTE
   return {"ok":True,"execucao_id":rex.id,"contrato_id":rcon.id,"procuracao_id":rpro.id,"cliente_id":b.cliente_id,
    "cliente":nome,"advogado":adv_nome,"contrato":contrato,"procuracao":procuracao,
    "aviso":"Contrato e procuração salvos na ficha do cliente. Revisão e assinatura do advogado responsável antes de protocolar."}
+
+class HonorariosIn(BaseModel):
+ cliente_id:int;advogado_id:int=0;tipo_acao:str="Criminal";processo:str="";descricao:str=""
+ valor:str="";abrangencia:str="Somente 1ª instância";forma_pagamento:str="Pix"
+ entrada:str="";parcelas:str="";vencimento:str="";cidade:str="";assinatura:str="digital";observacao:str=""
+def _num_brl(v):
+ try:return float(str(v or "0").replace("R$","").strip().replace(".","").replace(",","."))
+ except Exception:return 0.0
+@app.post("/api/financeiro/honorarios/acordo",status_code=201)
+def honorarios_acordo(b:HonorariosIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"financeiro",True);tid=tenant(p)
+ valor=_num_brl(b.valor);entrada=_num_brl(b.entrada)
+ if valor<=0:raise HTTPException(400,"Informe o valor do acordo de honorários.")
+ if entrada<0 or entrada>valor:raise HTTPException(400,"A entrada não pode ser maior que o valor do acordo.")
+ with Session() as s:
+  rc=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+  if not rc:raise HTTPException(404,"Cliente não encontrado. Pesquise por CPF ou nome e selecione o cliente cadastrado.")
+  cli=json.loads(rc.data);adv={}
+  if b.advogado_id:
+   ra=s.query(Record).filter_by(id=b.advogado_id,tenant_id=tid,module="advogados").first()
+   if not ra:raise HTTPException(404,"Advogado não encontrado. Cadastre em Advogados / OAB.")
+   adv=json.loads(ra.data)
+  nome=cli.get("nome") or "[cliente]";doc=cli.get("documento") or "[CPF/CNPJ]"
+  qual_cli=f"{nome}, {cli.get('tipo') or 'pessoa física'}, documento {doc}"
+  if cli.get("endereco"):qual_cli+=f", residente e domiciliado(a) em {cli['endereco']}"
+  adv_nome=adv.get("nome") or "[advogado responsável]";oab=(adv.get("oab") or "").strip();sec=(adv.get("seccional") or "").strip()
+  qual_adv=adv_nome+(f", inscrito(a) na OAB/{sec} sob o nº {oab}" if oab else ", OAB [número/seccional]")
+  hoje=(now()-timedelta(hours=3)).strftime("%d/%m/%Y");cidade=b.cidade or "[cidade]"
+  forma=(b.forma_pagamento or "Pix").strip()
+  if forma.lower().startswith("integral"):pag=f"pagamento integral de {_fmt_brl(valor)}"
+  elif entrada>0:pag=f"entrada de {_fmt_brl(entrada)} e o restante de {_fmt_brl(valor-entrada)}"+(f" em {b.parcelas} parcela(s)" if b.parcelas else "")
+  else:pag=f"{_fmt_brl(valor)}"+(f" em {b.parcelas} parcela(s)" if b.parcelas else "")
+  pag+=f", via {forma}"
+  if b.vencimento:pag+=f", com vencimento em {b.vencimento}"
+  objeto=f"ação {b.tipo_acao or 'jurídica'}"+(f" nº {b.processo}" if b.processo else "")+(f" — {b.descricao}" if b.descricao else "")
+  abrang=b.abrangencia or "Somente 1ª instância"
+  documento=f"""ACORDO DE HONORÁRIOS ADVOCATÍCIOS
+
+CONTRATANTE: {qual_cli}.
+CONTRATADO(A): {qual_adv}.
+
+CLÁUSULA 1ª — OBJETO. O(a) CONTRATADO(A) prestará serviços jurídicos ao(à) CONTRATANTE na {objeto}.
+
+CLÁUSULA 2ª — ABRANGÊNCIA. Este acordo vale para: {abrang}. Atos fora dessa abrangência dependem de novo ajuste escrito entre as partes. Não se promete resultado nem prazo de decisão judicial.
+
+CLÁUSULA 3ª — VALOR E PAGAMENTO. Pelos serviços, o(a) CONTRATANTE pagará honorários totais de {_fmt_brl(valor)}, na forma: {pag}. Custas, despesas processuais e honorários de terceiros não estão incluídos, salvo ajuste escrito em contrário.
+
+CLÁUSULA 4ª — COMPROMISSO. O(a) CONTRATANTE declara que leu, entendeu e concorda com este acordo, comprometendo-se a pagar nas datas ajustadas e a fornecer documentos e informações verdadeiras. O(a) CONTRATADO(A) atuará com zelo e sigilo profissional.
+
+CLÁUSULA 5ª — ASSINATURA. Este documento pode ser assinado manualmente (impresso) ou digitalmente pelo link/QR Code IDEIA CERT enviado ao celular do(a) CONTRATANTE, com validação dos dados e registro de auditoria. Fica eleito o foro de {cidade}, ressalvadas as regras legais de competência.
+
+{cidade}, {hoje}.
+
+________________________________________
+{nome} — CONTRATANTE (CPF/CNPJ {doc})
+
+________________________________________
+{adv_nome} — CONTRATADO(A){f" (OAB/{sec} {oab})" if oab else ""}
+
+Testemunha 1: ____________________________  CPF: ________________
+Testemunha 2: ____________________________  CPF: ________________
+
+[Revisão obrigatória do advogado responsável antes da assinatura.]"""
+  compromisso=f"""TERMO DE COMPROMISSO DE PAGAMENTO — HONORÁRIOS
+
+Eu, {qual_cli}, comprometo-me a pagar ao(à) advogado(a) {qual_adv} os honorários de {_fmt_brl(valor)} referentes à {objeto}, abrangência: {abrang}, na forma: {pag}.
+
+Declaro que li e concordo com o acordo de honorários e que assinarei manualmente ou digitalmente pelo link/QR Code IDEIA CERT.
+
+{cidade}, {hoje}.
+
+________________________________________
+{nome} (CPF/CNPJ {doc})
+
+[Revisão obrigatória do advogado responsável antes da assinatura.]"""
+  fin={"descricao":f"Honorários — {b.tipo_acao} {b.processo}".strip(),"cliente":nome,"cliente_id":b.cliente_id,
+   "advogado":adv_nome,"advogado_id":b.advogado_id,"tipo":"receber","categoria":"honorários",
+   "tipo_acao":b.tipo_acao,"processo":b.processo,"abrangencia":abrang,"forma_pagamento":forma,
+   "valor":valor,"entrada":entrada,"parcelas":b.parcelas,"vencimento":b.vencimento,
+   "assinatura":b.assinatura or "digital","status":"assinatura pendente","observacao":b.observacao}
+  rfin=Record(tenant_id=tid,module="financeiro",data=json.dumps(fin,ensure_ascii=False));s.add(rfin);s.flush()
+  rcon=Record(tenant_id=tid,module="contratos",data=json.dumps(
+   {"cliente":nome,"cliente_id":b.cliente_id,"advogado":adv_nome,"titulo":f"Acordo de honorários — {b.tipo_acao} {b.processo}".strip(),
+    "valor":valor,"status":"assinatura pendente","conteudo":documento},ensure_ascii=False));s.add(rcon);s.flush()
+  rdoc=Record(tenant_id=tid,module="documentos",data=json.dumps(
+   {"titulo":f"Termo de compromisso — honorários {b.processo}".strip(),"cliente":nome,"cliente_id":b.cliente_id,
+    "advogado":adv_nome,"processo":b.processo,"tipo":"termo de compromisso","status":"assinatura pendente","conteudo":compromisso},ensure_ascii=False));s.add(rdoc);s.flush()
+  audit(s,p,"financeiro acordo honorarios",f"{nome} {b.tipo_acao} {valor}");s.commit()
+  return {"ok":True,"financeiro_id":rfin.id,"contrato_id":rcon.id,"compromisso_id":rdoc.id,"procuracao_id":rdoc.id,
+   "cliente_id":b.cliente_id,"cliente":nome,"cliente_whatsapp":cli.get("whatsapp") or cli.get("telefone") or "",
+   "advogado":adv_nome,"valor":valor,"documento":documento,"contrato":documento,"compromisso":compromisso,"procuracao":compromisso,
+   "aviso":"Acordo salvo no financeiro e na ficha do cliente. Assinatura manual: imprima e assine. Digital: gere o link/QR IDEIA CERT para o cliente assinar pelo celular."}
+
+# ---- WhatsApp modo linha PRO: QR sessão + fila + automações ----
+# Mesmo padrão Oficina/Drogaria: conector multi-sessão via
+# WHATSAPP_CONNECTOR_URL/KEY. Sem conector, status honesto, mensagens
+# na fila e WhatsApp Web como alternativa — nunca QR/envio fingido.
+WA_AUTOMACOES={"audiencia_vespera":"Audiência amanhã — aviso ao cliente","prazo_defesa":"Prazo de defesa vencendo","publicacao_nova":"Nova publicação/intimação do processo","honorarios":"Honorários — acordo/vencimento","assinatura":"Link de assinatura IDEIA CERT","manual":"Mensagem manual do escritório"}
+def _wa_config():
+ url=os.environ.get("WHATSAPP_CONNECTOR_URL","").strip().rstrip("/")
+ return url,os.environ.get("WHATSAPP_CONNECTOR_KEY","").strip()
+def _wa_instalado():
+ u,k=_wa_config();return bool(u and k)
+def _wa_sessao(tid):return f"advocacia-{tid}"
+def _wa_req(method,path,body=None,timeout=20):
+ url,key=_wa_config()
+ if not url or not key:raise HTTPException(503,"Conector de WhatsApp ainda não instalado neste servidor. As mensagens ficam na fila.")
+ req=urllib.request.Request(url+path,data=json.dumps(body or {}).encode() if method!="GET" else None,method=method,
+  headers={"Content-Type":"application/json","x-connector-key":key})
+ try:
+  with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read().decode() or "{}")
+ except urllib.error.HTTPError as e:
+  try:pl=json.loads(e.read().decode() or "{}")
+  except Exception:pl={}
+  raise HTTPException(e.code if 400<=e.code<600 else 502,str(pl.get("error") or pl.get("detail") or "O conector de WhatsApp recusou a operação. Confira a conexão ou envie pelo WhatsApp Web."))
+ except Exception:
+  raise HTTPException(502,"Não consegui falar com o conector de WhatsApp agora — ele pode estar dormindo no plano grátis ou a sessão caiu. Aguarde e tente de novo, ou envie pelo WhatsApp Web.")
+def _wa_status(tid):
+ if not _wa_instalado():
+  return {"connector_installed":False,"connected":False,"connecting":False,"phone":"","qr":"",
+   "status_label":"Conector de WhatsApp ainda não instalado — mensagens ficam na fila e podem sair pelo WhatsApp Web.",
+   "error":"Falta ligar o conector (WHATSAPP_CONNECTOR_URL/KEY) neste servidor."}
+ try:d=_wa_req("GET",f"/sessions/{_wa_sessao(tid)}/status",timeout=10)
+ except HTTPException as e:
+  return {"connector_installed":True,"connected":False,"connecting":False,"phone":"","qr":"",
+   "status_label":"Sem conexão com o conector de WhatsApp.","error":e.detail}
+ conn=bool(d.get("connected"));qr=str(d.get("qr") or "")
+ return {"connector_installed":True,"connected":conn,"connecting":bool(d.get("connecting")),
+  "phone":str(d.get("phone") or ""),"qr":qr,"qr_expires_at":d.get("qr_expires_at"),
+  "status_label":(f"WhatsApp conectado ✅ {d.get('phone') or ''}".strip() if conn else
+   "Aguardando leitura do QR Code…" if qr else "WhatsApp não conectado. Gere o QR Code e escaneie com o celular do escritório."),
+  "error":str(d.get("last_error") or "")}
+def _wa_automacoes(s,tid):
+ r=s.query(Record).filter_by(tenant_id=tid,module="whatsapp_config").first()
+ saved={}
+ if r:
+  try:saved=json.loads(r.data).get("automacoes") or {}
+  except Exception:saved={}
+ return {k:bool(saved.get(k,True)) for k in WA_AUTOMACOES}
+def _wa_fila(s,tid):
+ out=[]
+ for r in s.query(Record).filter_by(tenant_id=tid,module="whatsapp").order_by(Record.id.desc()).limit(50).all():
+  d=json.loads(r.data);d["id"]=r.id
+  tel=re.sub(r"\D","",str(d.get("telefone") or ""))
+  if tel and not tel.startswith("55"):tel="55"+tel
+  d["link_whatsapp_web"]=f"https://wa.me/{tel}?text="+urllib.parse.quote(str(d.get("mensagem") or "")) if tel else ""
+  out.append(d)
+ return out
+def _wa_enfileirar(s,tid,cliente,cliente_id,telefone,mensagem,tipo="manual"):
+ tel=re.sub(r"\D","",str(telefone or ""))
+ if tel.startswith("55") and len(tel) in (12,13):tel=tel[2:]
+ d={"cliente":cliente or "","cliente_id":cliente_id or 0,"telefone":tel,"mensagem":mensagem,"tipo":tipo,
+  "status":"na fila" if len(tel) in (10,11) else "número inválido","tentativas":0,"criado_em":now().isoformat(),"erro":"" if len(tel) in (10,11) else "Cliente sem WhatsApp válido (com DDD)."}
+ r=Record(tenant_id=tid,module="whatsapp",data=json.dumps(d,ensure_ascii=False));s.add(r);s.flush();d["id"]=r.id;return d
+def _wa_tentar(s,tid,r):
+ d=json.loads(r.data)
+ if d.get("status") in ("enviada","cancelada","número inválido"):return d
+ if not _wa_instalado():
+  d["status"]="aguardando conector";d["erro"]="Conector não instalado — mensagem na fila; envie pelo WhatsApp Web se for urgente."
+  r.data=json.dumps(d,ensure_ascii=False);return d
+ tel=re.sub(r"\D","",str(d.get("telefone") or ""))
+ if tel and not tel.startswith("55"):tel="55"+tel
+ d["tentativas"]=int(d.get("tentativas") or 0)+1
+ try:
+  _wa_req("POST",f"/sessions/{_wa_sessao(tid)}/send",{"to":tel,"text":d.get("mensagem") or ""},timeout=30)
+  d["status"]="enviada";d["erro"]="";d["enviado_em"]=now().isoformat()
+ except HTTPException as e:
+  d["status"]="erro ao enviar";d["erro"]=e.detail
+ r.data=json.dumps(d,ensure_ascii=False);return d
+class WhatsAppEnviarIn(BaseModel):cliente_id:int=0;cliente:str="";telefone:str="";mensagem:str;tipo:str="manual"
+class WhatsAppAutomacoesIn(BaseModel):automacoes:dict
+@app.get("/api/whatsapp/status")
+def whatsapp_status(authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  fila=_wa_fila(s,tid)
+  return {**_wa_status(tid),"sessao":_wa_sessao(tid),"automacoes":_wa_automacoes(s,tid),
+   "rotulos_automacoes":WA_AUTOMACOES,"fila":fila,
+   "na_fila":len([x for x in fila if x.get("status") in ("na fila","aguardando conector","erro ao enviar")]),
+   "aviso":"Modo WhatsApp linha PRO: QR Code da sessão do escritório, fila de mensagens e automações. Sem conector ligado, nada é fingido: fica na fila e o botão WhatsApp Web envia manual."}
+@app.post("/api/whatsapp/conectar")
+def whatsapp_conectar(authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
+ _wa_req("POST",f"/sessions/{_wa_sessao(tid)}/qr",{},timeout=30)
+ with Session() as s:audit(s,p,"whatsapp gerar qr",_wa_sessao(tid));s.commit()
+ return _wa_status(tid)
+@app.post("/api/whatsapp/desconectar")
+def whatsapp_desconectar(authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
+ _wa_req("POST",f"/sessions/{_wa_sessao(tid)}/disconnect",{},timeout=30)
+ with Session() as s:audit(s,p,"whatsapp desconectar",_wa_sessao(tid));s.commit()
+ return _wa_status(tid)
+@app.post("/api/whatsapp/enviar",status_code=201)
+def whatsapp_enviar(b:WhatsAppEnviarIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
+ if not b.mensagem.strip():raise HTTPException(400,"Escreva a mensagem.")
+ with Session() as s:
+  nome,telefone=b.cliente,b.telefone
+  if b.cliente_id:
+   rc=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+   if not rc:raise HTTPException(404,"Cliente não encontrado.")
+   cli=json.loads(rc.data);nome=nome or cli.get("nome") or "";telefone=telefone or cli.get("whatsapp") or cli.get("telefone") or ""
+  auto=_wa_automacoes(s,tid)
+  if b.tipo in WA_AUTOMACOES and b.tipo!="manual" and not auto.get(b.tipo,True):
+   raise HTTPException(400,"Automação desligada para este tipo de aviso. Ligue em WhatsApp → Automações.")
+  d=_wa_enfileirar(s,tid,nome,b.cliente_id,telefone,b.mensagem.strip(),b.tipo or "manual")
+  r=s.query(Record).filter_by(id=d["id"]).first();d=_wa_tentar(s,tid,r);d["id"]=r.id
+  audit(s,p,"whatsapp enviar",f"{nome} {d.get('status')}");s.commit()
+  tel=re.sub(r"\D","",str(d.get("telefone") or ""))
+  if tel and not tel.startswith("55"):tel="55"+tel
+  d["link_whatsapp_web"]=f"https://wa.me/{tel}?text="+urllib.parse.quote(str(d.get("mensagem") or "")) if tel else ""
+  return d
+@app.post("/api/whatsapp/processar-fila")
+def whatsapp_processar(authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
+ with Session() as s:
+  itens=s.query(Record).filter_by(tenant_id=tid,module="whatsapp").order_by(Record.id).limit(50).all()
+  out=[]
+  for r in itens:
+   d=json.loads(r.data)
+   if d.get("status") in ("na fila","aguardando conector","erro ao enviar"):
+    out.append(_wa_tentar(s,tid,r))
+  audit(s,p,"whatsapp processar fila",str(len(out)));s.commit()
+  return {"ok":True,"processadas":len(out),"enviadas":len([x for x in out if x.get("status")=="enviada"]),
+   "status":_wa_status(tid),"fila":_wa_fila(s,tid)}
+@app.put("/api/whatsapp/automacoes")
+def whatsapp_automacoes_salvar(b:WhatsAppAutomacoesIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
+ with Session() as s:
+  auto={k:bool((b.automacoes or {}).get(k,True)) for k in WA_AUTOMACOES}
+  r=s.query(Record).filter_by(tenant_id=tid,module="whatsapp_config").first()
+  if not r:r=Record(tenant_id=tid,module="whatsapp_config",data="{}");s.add(r)
+  r.data=json.dumps({"automacoes":auto},ensure_ascii=False)
+  audit(s,p,"whatsapp automacoes",json.dumps(auto));s.commit()
+  return {"ok":True,"automacoes":auto,"rotulos_automacoes":WA_AUTOMACOES}
+
 @app.get("/api/clientes/{cid}/central")
 def cliente_central(cid:int,authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p)
@@ -1573,7 +1809,7 @@ def assinar_enviar(token:str,b:AssinarIn,request:Request):
  except HTTPException:raise
  except Exception:pass
  if not(b.leu_contrato and b.leu_procuracao and b.aceite):
-  raise HTTPException(400,"Leia o contrato e a procuração e marque o aceite para assinar.")
+  raise HTTPException(400,"Leia os documentos e marque o aceite para assinar.")
  cli,dc,dp=_envelope_docs(tid,env)
  if _doc_hash(dc.get("conteudo"))!=env.get("hash_contrato") or _doc_hash(dp.get("conteudo"))!=env.get("hash_procuracao"):
   raise HTTPException(409,"O documento mudou depois que o link foi gerado. Peça um novo link ao advogado.")
@@ -1624,7 +1860,7 @@ def assinar_enviar(token:str,b:AssinarIn,request:Request):
  return {"ok":True,"status":"assinado","assinado_em":assinado_em,"selo_ideia_cert":selo,
   "hash_contrato":env.get("hash_contrato"),"hash_procuracao":env.get("hash_procuracao"),
   "biometria":(bio or {}).get("metodo","Confirmação reforçada sem biometria"),
-  "aviso":"Contrato de honorários e procuração assinados eletronicamente (IDEIA CERT, certificado privado — não ICP-Brasil). O escritório já vê a assinatura no sistema."}
+  "aviso":"Documentos assinados eletronicamente (IDEIA CERT, certificado privado — não ICP-Brasil). O escritório já vê a assinatura no sistema."}
 @app.get("/assinar/{token}")
 def assinar_pagina(token:str):
  from fastapi.responses import HTMLResponse
@@ -1633,11 +1869,11 @@ def assinar_pagina(token:str):
  doc=str(env.get("documento") or "");doc_mask=("***."+doc[4:7]+".***-"+doc[-2:]) if len(doc)>=11 else doc
  assinado=env.get("status")=="assinado"
  corpo=f"""
-<section class=card><h2>✍️ Assinar contrato e procuração</h2>
+<section class=card><h2>✍️ Assinar documentos do escritório</h2>
 <p><b>{_h.escape(env.get('cliente') or '')}</b> · documento {_h.escape(doc_mask)}</p>
 <p class=mut>Advogado/escritório: {_h.escape(env.get('advogado') or 'advogado responsável')}</p>
 <p class=mut>Assinatura eletrônica <b>IDEIA CERT DIGITAL</b> (certificado privado IDEIA — não é ICP-Brasil).
-Confira seus dados, leia os dois documentos e confirme com a <b>digital ou o rosto deste aparelho</b>.</p>
+Confira seus dados, leia os documentos e confirme com a <b>digital ou o rosto deste aparelho</b>.</p>
 <p class=mut>Hash do contrato: <code>{_h.escape(str(env.get('hash_contrato') or '')[:24])}…</code><br>
 Hash da procuração: <code>{_h.escape(str(env.get('hash_procuracao') or '')[:24])}…</code></p></section>
 <section class=card><h3>📄 {_h.escape(env.get('titulo_contrato') or 'Contrato de honorários')}</h3>
@@ -1656,7 +1892,7 @@ Hash da procuração: <code>{_h.escape(str(env.get('hash_procuracao') or '')[:24
 <label>Data de nascimento<input id=nascimento type=date></label>
 <label>Telefone / WhatsApp<input id=telefone inputmode=tel placeholder="(99) 99999-9999"></label>
 <label>E-mail<input id=email type=email autocomplete=email placeholder="voce@email.com"></label>
-<label><input type=checkbox id=aceite> Aceito assinar eletronicamente o contrato de honorários e a procuração acima.</label>
+<label><input type=checkbox id=aceite> Aceito assinar eletronicamente os documentos acima.</label>
 <label><input type=checkbox id=semBio> Meu aparelho não tem digital/rosto (confirmação reforçada sem biometria)</label>
 <p><button id=btn onclick=assinar()>✍️ Assinar com digital/rosto</button></p>
 <p id=msg class=mut></p></section>
