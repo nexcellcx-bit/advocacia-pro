@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.5.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.6.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -169,7 +169,8 @@ def test_push_diario_bip():
  h={"Authorization":"Bearer "+r.json()["token"]}
  cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Push","documento":"111.444.777-35","whatsapp":"(99) 99999-9999"}},headers=h).json()
  from datetime import date,timedelta
- hoje=date.today().isoformat();amanha=(date.today()+timedelta(days=1)).isoformat()
+ from datetime import datetime,timezone as _tz;_hoje=(datetime.now(_tz.utc)-timedelta(hours=3)).date()  # Fortaleza
+ hoje=_hoje.isoformat();amanha=(_hoje+timedelta(days=1)).isoformat()
  c.post("/api/registros/agenda",json={"data":{"titulo":"Contestação Push","tipo":"prazo","data":amanha,"cliente":"Cliente Push","status":"pendente"}},headers=h)
  c.post("/api/registros/agenda",json={"data":{"titulo":"Audiência Push","tipo":"audiência","data":amanha,"hora":"09:00","cliente":"Cliente Push","status":"pendente"}},headers=h)
  c.post("/api/registros/movimentacoes",json={"data":{"processo":"0000001-23.2026.8.10.0001","data":hoje,"titulo":"Despacho novo","cliente":"Cliente Push"}},headers=h)
@@ -196,4 +197,39 @@ def test_push_diario_bip():
  assert "ADVOCACIA PRO" in c.get("/manifest.webmanifest").text
  page=c.get("/").text
  for txt in ["Ativar notificações neste aparelho","Testar bip e notificação","Push deste cliente","bipAlerta","resumo diário","manifest.webmanifest"]:
+  assert txt in page,txt
+
+def test_defesa_criminal_contrato_procuracao():
+ from app import main as _m;_m.attempts.clear()  # limite anti-abuso de cadastro/login entre testes
+ r=c.post("/api/cadastro",json={"nome":"Dr Penal","empresa":"Penal Advocacia","email":"penal@teste.com","whatsapp":"93333333333","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Criminal","documento":"111.444.777-35","endereco":"Rua A, 10, Caxias/MA","whatsapp":"(99) 99999-9999"}},headers=h).json()
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dr Penal","oab":"12345","seccional":"MA","escritorio":"Rua B, 20, Caxias/MA"}},headers=h).json()
+ d=c.post("/api/defesa-criminal/contratar",json={"cliente_id":cli["id"],"advogado_id":adv["id"],
+  "processo":"0000001-23.2026.8.10.0001","tribunal":"TJMA","comarca":"Caxias/MA","vara":"1ª Vara Criminal",
+  "classe":"Ação Penal - Procedimento Ordinário","crime":"Art. 157 do Código Penal","fase":"Resposta à acusação",
+  "situacao":"Preso(a) preventivamente","atuacao":"Pedido de liberdade; Habeas corpus; Acompanhar interrogatório",
+  "honorarios":"10.000,00","entrada":"3.000,00","parcelas":"7","vencimento":"todo dia 10","forma_pagamento":"Pix",
+  "cidade":"Caxias/MA"},headers=h)
+ assert d.status_code==201,d.text
+ j=d.json()
+ assert "CONTRATO DE HONORÁRIOS" in j["contrato"] and "Cliente Criminal" in j["contrato"]
+ assert "R$ 10.000,00" in j["contrato"] and "Art. 157" in j["contrato"] and "Habeas corpus" in j["contrato"]
+ assert "PROCURAÇÃO AD JUDICIA" in j["procuracao"] and "OAB/MA" in j["procuracao"] and "12345" in j["procuracao"]
+ assert "audiência de custódia e interrogatório" in j["procuracao"]
+ # salvo no banco: execução, contrato e procuração ligados ao cliente
+ ex=c.get("/api/registros/execucao_penal",headers=h).json()["items"]
+ assert ex and ex[0]["cliente"]=="Cliente Criminal" and ex[0]["crime"].startswith("Art. 157")
+ con=c.get("/api/registros/contratos",headers=h).json()["items"]
+ assert con and "CONTRATO DE HONORÁRIOS" in con[0]["conteudo"]
+ doc=c.get("/api/registros/documentos",headers=h).json()["items"]
+ assert doc and doc[0]["tipo"]=="procuração" and "PROCURAÇÃO" in doc[0]["conteudo"]
+ # cliente inexistente e isolamento
+ assert c.post("/api/defesa-criminal/contratar",json={"cliente_id":999999},headers=h).status_code==404
+ r2=c.post("/api/cadastro",json={"nome":"Dr Outro","empresa":"Outro","email":"outro-penal@teste.com","whatsapp":"94444444444","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h2={"Authorization":"Bearer "+r2.json()["token"]}
+ assert c.get("/api/registros/execucao_penal",headers=h2).json()["items"]==[]
+ page=c.get("/").text
+ for txt in ["Contratar defesa criminal","Pesquisar cliente","buscaClienteDefesa","Ação penal","Atuação do advogado",
+             "Imprimir contrato de honorários","Imprimir procuração","contratarDefesa","imprimirDocumentoDefesa"]:
   assert txt in page,txt

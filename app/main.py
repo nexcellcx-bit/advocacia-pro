@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.5.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.6.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -625,6 +625,115 @@ def modelo_preencher(b:ModeloIn,authorization:str|None=Header(None)):
    c=json.loads(r.data);dados={"nome":c.get("nome") or dados["nome"],"documento":c.get("documento") or dados["documento"],"endereco":c.get("endereco") or dados["endereco"]}
  titulo,texto=MODELOS[b.modelo]
  return {"titulo":titulo,"texto":texto.format(**dados),"aviso":"Modelo para revisão do advogado responsável antes de assinar/usar."}
+
+# ---- Contratação de defesa criminal: contrato de honorários + procuração ----
+class DefesaIn(BaseModel):
+ cliente_id:int;advogado_id:int=0;processo:str="";tribunal:str="";comarca:str="";vara:str=""
+ classe:str="Ação Penal";crime:str="";fase:str="";situacao:str="";atuacao:str=""
+ guia:str="";pena_total:str="";regime:str="";detracao_meses:str="";remicao_dias:str=""
+ pena_restante:str="";progressao_estimativa:str="";pedidos:str="";status:str="contratado"
+ honorarios:str="";entrada:str="";parcelas:str="";vencimento:str="";forma_pagamento:str=""
+ cidade:str="";substabelecer:str="com reserva de poderes";observacao:str=""
+def _fmt_brl(v):
+ try:
+  n=float(str(v).replace(".","").replace(",","."))
+  return "R$ "+f"{n:,.2f}".replace(",","X").replace(".",",").replace("X",".")
+ except Exception:return str(v or "[valor]")
+@app.post("/api/defesa-criminal/contratar",status_code=201)
+def defesa_contratar(b:DefesaIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"execucao_penal",True);tid=tenant(p)
+ with Session() as s:
+  rc=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+  if not rc:raise HTTPException(404,"Cliente não encontrado. Pesquise com a lupa e selecione o cliente cadastrado.")
+  cli=json.loads(rc.data)
+  adv={}
+  if b.advogado_id:
+   ra=s.query(Record).filter_by(id=b.advogado_id,tenant_id=tid,module="advogados").first()
+   if not ra:raise HTTPException(404,"Advogado não encontrado. Cadastre em Advogados / OAB.")
+   adv=json.loads(ra.data)
+  nome=cli.get("nome") or "[cliente]";doc=cli.get("documento") or "[CPF]"
+  qual_cli=f"{nome}, {cli.get('tipo') or 'pessoa física'}, documento {doc}"
+  if cli.get("rg"):qual_cli+=f", RG {cli['rg']}"
+  if cli.get("estado_civil"):qual_cli+=f", {cli['estado_civil']}"
+  if cli.get("profissao"):qual_cli+=f", {cli['profissao']}"
+  if cli.get("endereco"):qual_cli+=f", residente e domiciliado(a) em {cli['endereco']}"
+  adv_nome=adv.get("nome") or "[advogado responsável]"
+  oab=(adv.get("oab") or "").strip();sec=(adv.get("seccional") or "").strip()
+  qual_adv=adv_nome+(f", inscrito(a) na OAB/{sec} sob o nº {oab}" if oab else ", OAB [número/seccional]")
+  if adv.get("escritorio"):qual_adv+=f", com escritório em {adv['escritorio']}"
+  acao=b.classe or "Ação Penal"
+  if b.processo:acao+=f" nº {b.processo}"
+  local_acao=" — ".join(x for x in [b.vara,b.comarca,b.tribunal] if x)
+  if local_acao:acao+=f", em trâmite perante {local_acao}"
+  atuacao=b.atuacao or "defesa técnica integral, acompanhamento de audiências e interrogatório, pedidos de liberdade, habeas corpus quando cabível, alegações finais, recursos e execução penal"
+  hoje=(now()-timedelta(hours=3)).strftime("%d/%m/%Y")
+  cidade=b.cidade or b.comarca or "[cidade]"
+  pag=f"honorários de {_fmt_brl(b.honorarios)}"
+  if b.entrada:pag+=f", sendo {_fmt_brl(b.entrada)} de entrada"
+  if b.parcelas:pag+=f" e o restante em {b.parcelas} parcela(s)"
+  if b.vencimento:pag+=f", com vencimento em {b.vencimento}"
+  if b.forma_pagamento:pag+=f", via {b.forma_pagamento}"
+  contrato=f"""CONTRATO DE HONORÁRIOS ADVOCATÍCIOS — DEFESA CRIMINAL
+
+CONTRATANTE: {qual_cli}.
+CONTRATADO(A): {qual_adv}.
+
+CLÁUSULA 1ª — OBJETO. O(a) CONTRATADO(A) prestará defesa técnica ao(à) CONTRATANTE na {acao}{f", imputação: {b.crime}" if b.crime else ""}{f", fase atual: {b.fase}" if b.fase else ""}{f", situação do cliente: {b.situacao}" if b.situacao else ""}.
+
+CLÁUSULA 2ª — ATUAÇÃO DO ADVOGADO. A atuação compreende: {atuacao}. Não se promete resultado, absolvição ou prazo de decisão judicial.
+
+CLÁUSULA 3ª — HONORÁRIOS. Pelos serviços, o(a) CONTRATANTE pagará {pag}. Custas, despesas processuais, deslocamentos e honorários de terceiros não estão incluídos, salvo ajuste escrito em contrário.
+
+CLÁUSULA 4ª — OBRIGAÇÕES. O(a) CONTRATANTE fornecerá documentos e informações verdadeiras e comparecerá aos atos para os quais for intimado(a). O(a) CONTRATADO(A) atuará com zelo, sigilo profissional e informará o andamento relevante.
+
+CLÁUSULA 5ª — RESCISÃO E FORO. A rescisão observará o trabalho já realizado e as formalidades legais da renúncia/substituição de mandato. Fica eleito o foro de {cidade} para as questões deste contrato, ressalvadas as regras legais de competência.
+
+E, por estarem de acordo, assinam as partes em 2 (duas) vias.
+
+{cidade}, {hoje}.
+
+________________________________________
+{nome} — CONTRATANTE (CPF/CNPJ {doc})
+
+________________________________________
+{adv_nome} — CONTRATADO(A){f" (OAB/{sec} {oab})" if oab else ""}
+
+Testemunha 1: ____________________________  CPF: ________________
+Testemunha 2: ____________________________  CPF: ________________
+
+[Revisão obrigatória do advogado responsável antes da assinatura.]"""
+  procuracao=f"""PROCURAÇÃO AD JUDICIA ET EXTRA — DEFESA CRIMINAL
+
+OUTORGANTE: {qual_cli}.
+OUTORGADO(A): {qual_adv}.
+
+Pelo presente instrumento, o(a) OUTORGANTE nomeia e constitui seu(sua) bastante procurador(a) o(a) OUTORGADO(A), a quem confere os poderes da cláusula ad judicia et extra para representá-lo(a) na {acao}{f", imputação: {b.crime}" if b.crime else ""}, podendo propor, contestar e acompanhar ações e incidentes, apresentar defesa preliminar/resposta à acusação, acompanhar inquérito policial, audiência de custódia e interrogatório, requerer liberdade provisória, revogação ou substituição de prisão preventiva, impetrar habeas corpus, produzir provas, arrolar testemunhas, apresentar alegações finais, interpor recursos e contrarrazões, atuar na execução penal (progressão, remição, detração, livramento e demais incidentes), transigir quando autorizado, receber intimações, substabelecer {b.substabelecer or "com reserva de poderes"}, e praticar todos os atos necessários à defesa, nos termos da lei.
+
+{cidade}, {hoje}.
+
+________________________________________
+{nome}
+CPF/CNPJ {doc} — OUTORGANTE
+
+[Revisão obrigatória do advogado responsável antes da assinatura e do protocolo.]"""
+  base={"cliente":nome,"cliente_id":b.cliente_id,"advogado":adv_nome,"advogado_id":b.advogado_id,
+   "processo":b.processo,"tribunal":b.tribunal,"comarca":b.comarca,"vara":b.vara,"classe":b.classe,
+   "crime":b.crime,"fase":b.fase,"situacao":b.situacao,"atuacao":atuacao,"guia":b.guia,
+   "pena_total":b.pena_total,"regime":b.regime,"detracao_meses":b.detracao_meses,
+   "remicao_dias":b.remicao_dias,"pena_restante":b.pena_restante,
+   "progressao_estimativa":b.progressao_estimativa,"pedidos":b.pedidos,"status":b.status or "contratado",
+   "honorarios":b.honorarios,"observacao":b.observacao}
+  rex=Record(tenant_id=tid,module="execucao_penal",data=json.dumps(base,ensure_ascii=False));s.add(rex);s.flush()
+  rcon=Record(tenant_id=tid,module="contratos",data=json.dumps(
+   {"cliente":nome,"cliente_id":b.cliente_id,"titulo":f"Contrato de honorários — defesa criminal {b.processo}".strip(),
+    "valor":b.honorarios,"status":"assinatura pendente","conteudo":contrato},ensure_ascii=False));s.add(rcon);s.flush()
+  rpro=Record(tenant_id=tid,module="documentos",data=json.dumps(
+   {"titulo":f"Procuração — defesa criminal {b.processo}".strip(),"cliente":nome,"cliente_id":b.cliente_id,
+    "processo":b.processo,"tipo":"procuração","conteudo":procuracao},ensure_ascii=False));s.add(rpro);s.flush()
+  audit(s,p,"defesa criminal contratar",f"{nome} {b.processo}");s.commit()
+  return {"ok":True,"execucao_id":rex.id,"contrato_id":rcon.id,"procuracao_id":rpro.id,
+   "cliente":nome,"advogado":adv_nome,"contrato":contrato,"procuracao":procuracao,
+   "aviso":"Contrato e procuração salvos na ficha do cliente. Revisão e assinatura do advogado responsável antes de protocolar."}
 @app.get("/api/clientes/{cid}/central")
 def cliente_central(cid:int,authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p)

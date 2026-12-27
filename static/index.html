@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.5.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.6.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -74,7 +74,7 @@ const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],[
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
-clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','processo','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
 agenda:['titulo','tipo','data','hora','cliente','processo','responsavel','prioridade','status'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
@@ -86,7 +86,7 @@ if(/whats|telefone|celular|fone/.test(id+' '+ph))e.target.value=mascaraTel(e.tar
 if(id=='f_documento'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
 e.target.value=d.length<=11?d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')
 :d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2')}
-if(id=='f_numero_cnj')e.target.value=mascaraCnj(e.target.value);
+if(id=='f_numero_cnj'||id=='f_processo')e.target.value=mascaraCnj(e.target.value);
 if(id=='f_cep'){let d=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=d.length>5?d.slice(0,5)+'-'+d.slice(5):d}});
 const mascaraCnj=v=>{let d=String(v||'').replace(/\D/g,'').slice(0,20);
 return d.replace(/(\d{7})(\d)/,'$1-$2').replace(/(\d{2})\.(\d{4})(\d)/,'$1.$2.$3').replace(/\.(\d)(\d{2})(\d)/,'.$1.$2.$3')};
@@ -265,6 +265,54 @@ return `<div class="card cliCard" data-busca="${esc((x.nome+' '+x.documento+' '+
 <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')}<br><span class="mut">${ps.length} processo(s) · a receber ${brl(aberto)} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</span>
 <br><button class="sm gold" onclick="abrirCliente(${x.id})">Abrir central</button> <button class="sm ghost" onclick="document.getElementById('formCli').classList.remove('hidden');editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button>
 ${x.portal_token?` <button class="sm" onclick="navigator.clipboard.writeText(location.origin+'/portal/${x.portal_token}');alert('Link do portal copiado')">Portal</button>`:''} <button class="sm gold" onclick="ativarPush(${x.id},'${esc(x.nome||'').replaceAll("'","")}')">🔔 Push deste cliente</button></div>`}).join('')||'<div class="card">Nenhum cliente cadastrado.</div>'}</div>`;return}
+if(m=='execucao_penal'){let cli=await api('/api/registros/clientes');let adv=await api('/api/registros/advogados');cache.clientes=cli.items;cache.advogados=adv.items;
+let selD=(id,label,opts)=>`<label style="display:block;margin:8px 0"><b>${label}</b><select id="f_${id}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
+let atos=['Acompanhar inquérito policial','Audiência de custódia','Defesa preliminar / resposta à acusação','Pedido de liberdade / revogação de preventiva','Habeas corpus','Acompanhar interrogatório e audiências','Alegações finais','Recursos','Execução penal: progressão, remição e detração'];
+conteudo.innerHTML=`<div class="card"><h3>⛓️ Execução penal — Contratar defesa criminal</h3>
+<p class="mut">Pesquise o cliente já cadastrado com a lupa, preencha a ação penal e a atuação do advogado. Ao contratar, o sistema gera e salva o <b>contrato de honorários</b> e a <b>procuração</b> para imprimir e assinar.</p>
+<h4>🔎 Cliente já cadastrado</h4>
+<div class="grid"><div><label style="display:block;margin:8px 0"><b>Pesquisar cliente (nome, CPF/CNPJ ou telefone)</b>
+<input id="buscaClienteDefesa" placeholder="🔎 Digite para pesquisar o cliente cadastrado" oninput="filtrarClientesDefesa()"></label></div>
+<div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" onclick="filtrarClientesDefesa()" style="width:100%">🔎 Pesquisar cliente</button></label></div></div>
+<div id="resultadosClienteDefesa"></div><div id="clienteDefesaResumo"></div>
+<input id="f_cliente" type="hidden"><input id="f_cliente_id" type="hidden">
+<h4>👨‍⚖️ Advogado responsável</h4>
+<label style="display:block;margin:8px 0"><b>Advogado (cadastro Advogados / OAB)</b>
+<select id="selAdvogadoDefesa" onchange="document.getElementById('f_advogado_id').value=this.value;document.getElementById('f_advogado').value=this.selectedOptions[0].dataset.nome||''">
+<option value="">Selecione o advogado</option>${adv.items.map(x=>`<option value="${x.id}" data-nome="${esc(x.nome||'')}">${esc(x.nome||'')}${x.oab?' — OAB '+(x.seccional?esc(x.seccional)+' ':'')+esc(x.oab):''}</option>`).join('')}</select></label>
+<input id="f_advogado" type="hidden"><input id="f_advogado_id" type="hidden">
+${adv.items.length?'':'<p class="mut">Nenhum advogado cadastrado: cadastre em <b>Advogados / OAB</b> para a procuração sair com nome e OAB.</p>'}
+<h4>⚖️ Ação penal</h4>
+<div class="grid">${campoCli('processo','Número do processo (CNJ)','0000000-00.0000.0.00.0000')}
+${selD('classe','Classe',['Ação Penal - Procedimento Ordinário','Ação Penal - Procedimento Sumário','Ação Penal - Procedimento Sumaríssimo','Inquérito Policial','Execução Penal','Habeas Corpus','Outra'])}</div>
+<div class="grid">${campoCli('tribunal','Tribunal','Ex.: TJMA, TRF1, STJ')}${campoCli('comarca','Comarca','Ex.: Caxias/MA')}</div>
+${campoCli('vara','Vara criminal / Órgão julgador','Ex.: 1ª Vara Criminal')}
+<div class="grid">${campoCli('crime','Crime / artigo imputado','Ex.: Art. 157 do Código Penal')}
+${selD('fase','Fase',['Inquérito','Denúncia oferecida','Resposta à acusação','Instrução e julgamento','Alegações finais','Sentença','Recurso','Execução penal','Encerrado'])}</div>
+${selD('situacao','Situação do cliente',['Solto(a)','Preso(a) preventivamente','Preso(a) em flagrante','Cumprindo pena','Foragido(a) / mandado em aberto','Outra'])}
+<h4>🛡️ Atuação do advogado</h4>
+<p class="mut">Marque o que o advogado vai fazer nesta defesa:</p>
+${atos.map(a=>`<label style="display:block;margin:6px 0"><input type="checkbox" class="atuacaoChk" value="${esc(a)}" onchange="montarAtuacao()" style="width:auto"> ${esc(a)}</label>`).join('')}
+<label style="display:block;margin:8px 0"><b>Atuação contratada (vai para o contrato)</b>
+<textarea id="f_atuacao" placeholder="Descreva a atuação do advogado nesta ação penal"></textarea></label>
+<h4>⛓️ Execução penal (se já houver pena)</h4>
+<div class="grid">${campoCli('guia','Guia de execução','Nº da guia')}${campoCli('pena_total','Pena total','Ex.: 8 anos e 4 meses')}</div>
+<div class="grid">${selD('regime','Regime',['Fechado','Semiaberto','Aberto','Livramento condicional','Não se aplica'])}${campoCli('detracao_meses','Detração (meses)','Ex.: 6')}</div>
+<div class="grid">${campoCli('remicao_dias','Remição (dias)','Ex.: 30')}${campoCli('pena_restante','Pena restante','Ex.: 5 anos')}</div>
+<div class="grid">${campoCli('progressao_estimativa','Estimativa de progressão','Data ou marco estimado')}${campoCli('pedidos','Pedidos pendentes','Ex.: progressão, remição')}</div>
+<h4>💰 Honorários da defesa</h4>
+<div class="grid">${campoCli('honorarios','Honorários totais (R$)','Ex.: 10.000,00')}${campoCli('entrada','Entrada (R$)','Ex.: 3.000,00')}</div>
+<div class="grid">${campoCli('parcelas','Parcelas restantes','Ex.: 7')}${campoCli('vencimento','Vencimento','Ex.: todo dia 10')}</div>
+<div class="grid">${selD('forma_pagamento','Forma de pagamento',['Pix','Boleto','Cartão','Transferência','Dinheiro','A combinar'])}
+${campoCli('cidade','Cidade da assinatura','Ex.: Caxias/MA')}</div>
+${selD('substabelecer','Substabelecimento na procuração',['com reserva de poderes','sem reserva de poderes'])}
+${selD('status','Status da contratação',['contratado','assinatura pendente','em andamento','encerrado'])}
+<label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações da defesa"></textarea></label>
+<button class="gold" onclick="contratarDefesa()">⚖️ Contratar defesa e gerar contrato + procuração</button> <span id="editInfo" class="mut"></span>
+<div id="defesaOut"></div></div>
+<div class="card"><h3>📋 Defesas criminais contratadas</h3>
+${d.items.map(x=>`<p><b>${esc(x.cliente||'')}</b> · ${esc(x.classe||'Ação Penal')} ${esc(x.processo||'')}<br><span class="mut">${esc(x.tribunal||'')} ${esc(x.comarca||'')} ${esc(x.vara||'')} · ${esc(x.crime||'')} · <b>${esc(x.status||'')}</b></span>
+<br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhuma defesa contratada ainda.'}</div>`;filtrarClientesDefesa();return}
 if(m=='agenda'){let grupos={};d.items.forEach(x=>{(grupos[String(x.data||'sem data').slice(0,7)]=grupos[String(x.data||'sem data').slice(0,7)]||[]).push(x)});
 conteudo.innerHTML=`<div class="card"><h3>📅 Novo compromisso</h3>${CAMPOS.agenda.map(c=>`<input id="f_${c}" placeholder="${c}">`).join('')}<button class="gold" onclick="criar()">＋ Novo compromisso</button> <span id="editInfo"></span></div>`+'<div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3><p class="mut">Audiências, prazos, reuniões e tarefas. Alertas por WhatsApp/e-mail só com integração oficial configurada.</p>'+
 Object.entries(grupos).sort().map(([mes,items])=>'<h4>'+esc(mes)+'</h4>'+items.sort((a,b)=>String(a.data).localeCompare(String(b.data))).map(x=>'<p><b>'+dbr(x.data)+' '+esc(x.hora||'')+'</b> — '+esc(x.titulo||'')+' <span class="mut">('+esc(x.tipo||'')+' · '+esc(x.status||'')+')</span></p>').join('')).join('')+'</div>';return}
@@ -488,6 +536,39 @@ else{let items=d[abaCli]||[];corpo=items.map(x=>'<div class="card"><b>'+esc(x.ti
 conteudo.innerHTML=`<div class="card"><button class="ghost sm" onclick="abrir('clientes')">← Clientes</button><h3>👤 ${esc(c.nome||'')}</h3>
 <p class="mut">${esc(c.documento||'')} · ${esc(mascaraTel(c.whatsapp||c.telefone||''))} · ${esc(c.email||'')}</p>
 <div class="tabs">${abas.map(a=>`<button class="${abaCli==a[0]?'on':''}" onclick="abaCli='${a[0]}';renderCliente()">${a[1]}</button>`).join('')}</div>${corpo}</div>`}
+let defesaDocs=null;
+function filtrarClientesDefesa(){let q=(document.getElementById('buscaClienteDefesa').value||'').toLowerCase();
+let lista=(cache.clientes||[]).filter(x=>!q||((x.nome||'')+' '+(x.documento||'')+' '+(x.telefone||'')+' '+(x.whatsapp||'')).toLowerCase().includes(q)).slice(0,20);
+document.getElementById('resultadosClienteDefesa').innerHTML=lista.map(x=>`<p><button type="button" class="sm gold" onclick="selecionarClienteDefesa(${x.id})">🔎 Selecionar</button> <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</p>`).join('')||'<p class="mut">Nenhum cliente encontrado. Cadastre o cliente em Clientes e volte para pesquisar com a lupa.</p>'}
+function selecionarClienteDefesa(id){let x=(cache.clientes||[]).find(c=>c.id==id);if(!x)return;
+document.getElementById('f_cliente').value=x.nome||'';document.getElementById('f_cliente_id').value=x.id;
+document.getElementById('buscaClienteDefesa').value=x.nome||'';
+document.getElementById('clienteDefesaResumo').innerHTML=`<div class="card"><b>✅ Cliente selecionado: ${esc(x.nome||'')}</b><br><span class="mut">${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))} · ${esc(x.email||'')}<br>${esc(x.endereco||'')}</span></div>`}
+function montarAtuacao(){let marcados=[...document.querySelectorAll('.atuacaoChk:checked')].map(c=>c.value);
+document.getElementById('f_atuacao').value=marcados.join('; ')}
+async function contratarDefesa(){let data={};CAMPOS.execucao_penal.forEach(c=>{let el=document.getElementById('f_'+c);data[c]=el?el.value:''});
+if(!data.cliente_id)return alert('Pesquise com a lupa 🔎 e selecione o cliente já cadastrado.');
+if(!data.advogado_id)return alert('Selecione o advogado responsável (cadastre em Advogados / OAB se ainda não tiver).');
+let dg=String(data.processo||'').replace(/\D/g,'');if(dg&&dg.length!=20)return alert('Número do processo incompleto: são 20 números (0000000-00.0000.0.00.0000), ou deixe vazio se ainda é inquérito.');
+data.processo=mascaraCnj(data.processo);data.cliente_id=+data.cliente_id;data.advogado_id=+data.advogado_id||0;
+try{let d=await api('/api/defesa-criminal/contratar','POST',data);defesaDocs=d;
+document.getElementById('defesaOut').innerHTML=`<hr><p><b>✅ Defesa contratada para ${esc(d.cliente)}</b> com ${esc(d.advogado)}. ${esc(d.aviso)}</p>
+<button class="gold" onclick="imprimirDocumentoDefesa('contrato')">🖨️ Imprimir contrato de honorários</button>
+<button class="gold" onclick="imprimirDocumentoDefesa('procuracao')">🖨️ Imprimir procuração</button>
+<button onclick="imprimirDocumentoDefesa('ambos')">🖨️ Imprimir os dois</button>
+<details><summary><b>Ver contrato de honorários</b></summary><pre>${esc(d.contrato)}</pre></details>
+<details><summary><b>Ver procuração</b></summary><pre>${esc(d.procuracao)}</pre></details>`;
+document.getElementById('defesaOut').scrollIntoView({behavior:'smooth'})}catch(e){alert(e.message)}}
+function imprimirDocumentoDefesa(tipo){if(!defesaDocs)return alert('Contrate a defesa primeiro para gerar os documentos.');
+let textos=tipo=='ambos'?[defesaDocs.contrato,defesaDocs.procuracao]:[defesaDocs[tipo]];
+let w=window.open('','_blank');if(!w)return alert('O navegador bloqueou a janela de impressão. Permita pop-ups e toque de novo.');
+w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>ADVOCACIA PRO — Defesa criminal</title>'+
+'<style>@page{size:A4;margin:2.2cm}body{font-family:Georgia,serif;font-size:13pt;line-height:1.6;color:#111}'+
+'.doc{white-space:pre-wrap;text-align:justify}.quebra{page-break-after:always}'+
+'.cab{text-align:center;border-bottom:2px solid #b8860b;padding-bottom:8px;margin-bottom:24px;font-family:Arial,sans-serif}'+
+'.cab b{font-size:16pt;color:#0a1f44}.cab span{display:block;font-size:10pt;color:#555}</style></head><body>'+
+textos.map((t,i)=>'<div class="cab"><b>ADVOCACIA PRO</b><span>IDEIA TECNOLOGIA · Inteligência jurídica. Gestão sem complicação.</span></div><div class="doc'+(i<textos.length-1?' quebra':'')+'">'+esc(t)+'</div>').join('')+
+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),400)}
 async function preencherModelo(){let d=await api('/api/modelos-biblioteca/preencher','POST',{modelo:modSel.value,cliente_id:+modCli.value||0});
 modOut.textContent=d.texto+'\n\n'+d.aviso}
 function baixarModelo(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([modOut.textContent],{type:'text/plain'}));a.download='modelo-juridico.txt';a.click()}
