@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.10.1"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.11.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.10.1"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.11.0"]:
   assert txt in page,txt
 
 
@@ -358,4 +358,4 @@ def test_agenda_videoconferencia_link_whatsapp():
  assert av["forma_audiencia"]=="videoconferencia" and "https://meet.exemplo.com/audiencia-123" in av["texto_cliente"]
  assert "meet.exemplo.com" in urllib.parse.unquote(av["link_whatsapp"])
  page=c.get("/").text
- for txt in ["Forma da audiência","Fórum (presencial)","Videoconferência (online)","Link da videoconferência","Cole aqui o link passado pelo advogado","Enviar link ao cliente (WhatsApp)","alternarFormaAudiencia","enviarLinkVideoWhatsApp","Advogado / responsável","Selecione o advogado cadastrado","selecionarAdvogadoAgenda","f_advogado_oab","f_advogado_seccional","Situação do réu","Réu preso","Réu em liberdade","RÉU PRESO","destacarSituacaoReu"]:assert txt in page,txt
+ for txt in ["Forma da audiência","Fórum (presencial)","Videoconferência (online)","Link da videoconferência","Cole aqui o link passado pelo advogado","Enviar link ao cliente (WhatsApp)","alternarFormaAudiencia","enviarLinkVideoWhatsApp","Advogado / responsável","Selecione o advogado cadastrado","selecionarAdvogadoAgenda","f_advogado_oab","f_advogado_seccional","Situação do réu","Réu preso","Réu em liberdade","RÉU PRESO","destacarSituacaoReu","alertaAgendaTopo","alertaPiscar","Continuar atendimento","fecharAlertaAgendaTopo","continuarAtendimentoAlerta","verificarAlertasAgendaTopo"]:assert txt in page,txt
