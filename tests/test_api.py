@@ -509,3 +509,19 @@ def test_consulta_cep_correios_viacep(monkeypatch):
  page=c.get("/").text
  for t in ["Consultar CEP (Correios)","cepStatus","/api/cep/","preenche endereço, cidade e UF automaticamente","v4.18.0"]:assert t in page,t
  assert page.count("Consultar CEP (Correios)")>=3
+
+def test_crie_sua_ideia_menu_anexo_reparo():
+ import base64
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ png=base64.b64encode(b"\x89PNG\r\n\x1a\n"+b"0"*40).decode()
+ d=c.post("/api/minha-ideia",json={"texto":"erro na tela, segue print","anexo":{"nome":"print.png","conteudo_base64":png}},headers=h)
+ assert d.status_code==201 and d.json()["status"]=="reparo"
+ lista=c.get("/api/minha-ideia",headers=h).json()
+ assert any((x.get("anexo") or {}).get("nome")=="print.png" for x in lista["items"])
+ assert lista["ideias"] and lista["ideias"][0]["status"]=="reparo"
+ assert c.post("/api/minha-ideia",json={"texto":"oi","anexo":{"nome":"x.txt","conteudo_base64":base64.b64encode(b"texto").decode()}},headers=h).status_code==400
+ html=c.get("/").text
+ assert "CRIE SUA IDEIA" in html and "crie_sua_ideia" in html and "btnCrieSuaIdeia" in html
+ # botão é o último item do menu (depois de Suporte)
+ assert html.index("🛟 Suporte") < html.index("['crie_sua_ideia'")

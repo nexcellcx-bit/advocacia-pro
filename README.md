@@ -40,3 +40,7 @@ Em Advogados / OAB, seção **PJe — cadastro do advogado**: tribunal, login (s
 ## 4.18.0 — Consulta de CEP (Correios/ViaCEP)
 
 Nos cadastros de **advogado** e **cliente**, ao digitar o CEP completo (ou tocar em **📮 Consultar CEP (Correios)**), o sistema consulta a base pública de CEPs via ViaCEP (`GET /api/cep/{cep}`, autenticado) e preenche automaticamente **endereço (logradouro + bairro), cidade e UF**, com aviso de sucesso/erro na tela. Cliente ganhou os campos Cidade e UF. CEP inválido/não encontrado é avisado sem apagar o que foi digitado; o número do imóvel continua sendo completado manualmente.
+
+## 4.19.0 — Botão CRIE SUA IDEIA no menu (clone do DJ)
+
+Na última parte do menu esquerdo, botão dourado **💡 CRIE SUA IDEIA** (igual ao DJ ACABAMENTOS), abrindo a conversa completa com o Rafael: escrever, falar no microfone ou anexar foto/print (＋📎 JPG/PNG/WebP até 3 MB, com prévia e remoção; validação de conteúdo no servidor). O Rafael responde na hora, faz já o ajuste individual da conta (tema/cor, só para quem pediu) e erro/bug entra como reparo automático sem autorização; mudança maior de formulário/programação aguarda o administrador Renilson autorizar e fora do sistema não faz. A tela mostra também **Minhas ideias e situação**. O botão flutuante virou **💡 CRIE SUA IDEIA** e abre a mesma tela.

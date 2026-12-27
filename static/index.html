@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.18.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.19.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -74,13 +74,10 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <section id="app" class="hidden"><p id="demo" class="mut"></p>
 <div id="menuFundo" onclick="document.body.classList.remove('menuaberto')"></div><div id="layout"><nav id="menu"></nav><div id="conteudo"></div></div></section>
 </main>
-<button id="ideiaBtn" class="hidden" onclick="toggleChat()">💡 MINHA IDEIA!</button>
-<section id="chat" class="card"><h3>💡 MINHA IDEIA! — Rafael</h3><div id="msgs"></div>
-<textarea id="ideiaTxt" placeholder="Digite ou fale sua ideia/dúvida do sistema"></textarea>
-<button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">OK — enviar</button></section>
+<button id="ideiaBtn" class="hidden" onclick="abrir('crie_sua_ideia')">💡 CRIE SUA IDEIA</button>
 <script>
 let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
-const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['consulta_processual','🔎 CONSULTA PROCESSUAL'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
+const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['consulta_processual','🔎 CONSULTA PROCESSUAL'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte'],['crie_sua_ideia','💡 CRIE SUA IDEIA']];
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
@@ -108,7 +105,7 @@ async function entrar(){try{salvar(await api('/api/login','POST',{username:u.val
 async function cadastrar(){try{salvar(await api('/api/cadastro','POST',{nome:cnome.value,empresa:cempresa.value,email:cemail.value,whatsapp:cwhats.value,senha:csenha.value,repita_senha:csenha2.value,desejo:cdesejo.value}))}catch(e){msg.textContent=e.message}}
 function salvar(d){tok=d.token;localStorage.setItem('adv_tok',tok);document.body.className=(d.theme||'');login.classList.add('hidden');app.classList.remove('hidden');ideiaBtn.classList.remove('hidden');btnSair.classList.remove('hidden');
 demo.textContent=(d.empresa?d.empresa+' · ':'')+(d.demo?`DEMO: ${d.dias_restantes} dia(s) restantes — sem valores durante o teste.`:'');
-menu.innerHTML=MODS.map(m=>`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat();conferirPushDiario();verificarAlertasAgendaTopo();setInterval(verificarAlertasAgendaTopo,300000)}
+menu.innerHTML=MODS.map(m=>m[0]=='crie_sua_ideia'?`<button id="btnCrieSuaIdeia" style="background:var(--gold);color:#111;font-weight:900;border-radius:10px;padding:14px;margin-top:10px" onclick="abrir('crie_sua_ideia')">💡 CRIE SUA IDEIA</button>`:`<button onclick="abrir('${m[0]}')">${m[1]}</button>`).join('');abrir('dashboard');carregarChat();conferirPushDiario();verificarAlertasAgendaTopo();setInterval(verificarAlertasAgendaTopo,300000)}
 function sair(){localStorage.removeItem('adv_tok');location.reload()}
 async function buscar(){let d=await api('/api/busca?q='+encodeURIComponent(busca.value));conteudo.innerHTML='<div class="card"><h3>🔎 Resultados</h3>'+(d.items.map(x=>`<p><b>${esc(x.module)}:</b> ${esc(x.titulo||x.nome||x.numero_cnj||x.descricao||'')}</p>`).join('')||'Nada encontrado.')+'</div>'}
 async function notificacoes(){if(!tok)return alert('Entre no sistema para ver as notificações.');
@@ -242,7 +239,7 @@ function linksPrincipaisPJe(){
  '<span class="mut">Instale também o driver do token/cartão indicado pela certificadora. Nunca digite a senha do certificado neste sistema.</span></p></div>';
 }
 async function abrir(m){mod=m;editId=null;document.body.classList.remove('menuaberto');
-document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
+document.querySelectorAll('#menu button').forEach((b,i)=>{if(MODS[i][0]!='crie_sua_ideia')b.className=MODS[i][0]==m?'on':''});
 try{
 if(m=='dashboard'){let d=await api('/api/dashboard3');sino.textContent=(d.prazos_vencidos.length+d.prazos_24h.length)?' ('+(d.prazos_vencidos.length+d.prazos_24h.length)+')':'';
 let cards=[['⚖️ Processos ativos',d.processos_ativos,'processos'],['Encerrados',d.encerrados,'processos'],['⏰ Prazos vencidos',d.prazos_vencidos.length,'agenda'],['Prazos em 24h',d.prazos_24h.length,'agenda'],['Audiências da semana',d.audiencias_semana.length,'agenda'],['👥 Clientes',d.clientes,'clientes'],['📄 Documentos',d.documentos,'documentos'],['📎 Anexos',d.anexos,'processos'],['🤝 Atendimentos',d.atendimentos,'atendimentos'],['📰 Publicações',d.publicacoes,'publicacoes'],['✅ Tarefas pendentes',d.tarefas_pendentes.length,'agenda'],['💰 A receber',brl(d.receber),'financeiro'],['Recebido',brl(d.recebido),'financeiro'],['Inadimplentes',d.inadimplentes.length,'financeiro']];
@@ -266,6 +263,16 @@ if(m=='consulta_processual'){try{let advPje=await api('/api/registros/advogados'
 <button type="button" id="btnConsultaProcessual" class="gold" onclick="consultarProcessual(this)" style="width:100%">🔎 Consultar processos</button>
 <div id="consultaProcessualOut"></div>
 <p class="mut">O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais): a descoberta é pelo <b>nome completo</b> nas publicações dos últimos 2 anos e o CPF/CNPJ ajuda a conferir. Ausência de publicação não prova que não existe processo. Tudo fica guardado na pasta de consulta.</p></div>`;return}
+if(m=='crie_sua_ideia'){conteudo.innerHTML=`<div class="card"><h3>💡 CRIE SUA IDEIA — conversa com o Rafael</h3>
+<p class="mut">Fale com o <b>Rafael</b>: escreva, fale no microfone ou anexe um print/foto. Ele responde na hora, faz já o ajuste individual da sua conta (tema/cor, só para você) e erro/bug entra como <b>reparo automático, sem autorização</b>. Mudança maior de formulário/programação fica registrada e só é feita se o administrador Renilson autorizar; fora do sistema ele não faz.</p>
+<div id="msgs" style="max-height:52vh;overflow:auto"></div>
+<div id="anexoIdeiaPrev"></div>
+<textarea id="ideiaTxt" placeholder="Digite ou fale sua ideia, dúvida ou erro do sistema"></textarea>
+<input type="file" id="anexoIdeiaInput" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="anexarIdeia(this)">
+<button title="Anexar foto/print" aria-label="Anexar foto/print" onclick="document.getElementById('anexoIdeiaInput').click()">＋📎</button>
+<button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">Enviar</button>
+<p class="mut">Foto/print JPG, PNG ou WebP até 3 MB. O Rafael analisa junto com sua mensagem e o administrador também vê o anexo.</p></div>
+<div class="card"><h3>Minhas ideias e situação</h3><div id="minhasIdeias">Carregando…</div></div>`;carregarChat();return}
 if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho com revisão</h3>
 <p class="mut">Provedor externo de IA: só com credencial oficial configurada em Configurações. Sem isso, rascunho local estruturado, sem jurisprudência inventada.</p>
 <input id="iaTipo" placeholder="Tipo (petição, contestação, recurso, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
@@ -713,10 +720,21 @@ relOut.innerHTML=`<hr><h3>ADVOCACIA PRO — Relatório de ${esc(t)}</h3><p class
 <button class="noprint" onclick="window.print()">🖨️ Imprimir / PDF A4</button>`}
 async function baixarCsv(){let r=await fetch('/api/relatorio.csv',{headers:{Authorization:'Bearer '+tok}});let b=await r.blob();
 let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='advocacia-pro-relatorio.csv';a.click()}
-function toggleChat(){chat.style.display=chat.style.display=='block'?'none':'block'}
-async function carregarChat(){let d=await api('/api/minha-ideia');msgs.innerHTML=d.items.map(x=>`<div class="bolha ${x.sender=='rafael'?'r':''}"><b>${x.sender=='rafael'?'Rafael':'Você'}:</b> ${esc(x.texto)}</div>`).join('')}
-async function enviarIdeia(){if(!ideiaTxt.value.trim())return;let d=await api('/api/minha-ideia','POST',{texto:ideiaTxt.value});ideiaTxt.value='';
-if(d.theme)document.body.className=d.theme;carregarChat()}
+let anexoIdeia=null;
+function toggleChat(){abrir('crie_sua_ideia')}
+async function carregarChat(){let el=document.getElementById('msgs');if(!el)return;let d=await api('/api/minha-ideia');
+el.innerHTML=d.items.map(x=>`<div class="bolha ${x.sender=='rafael'?'r':''}"><b>${x.sender=='rafael'?'Rafael':'Você'}:</b> ${esc(x.texto)}${x.anexo?`<br><img alt="Print anexado" style="max-width:100%;border-radius:10px;margin-top:6px" src="data:${x.anexo.tipo};base64,${x.anexo.conteudo_base64}">`:''}</div>`).join('')||'<p class="mut">Nenhuma conversa ainda. Conte sua ideia abaixo.</p>';
+el.scrollTop=el.scrollHeight;let mi=document.getElementById('minhasIdeias');
+if(mi){const st=x=>x=='reparo'?'🔧 Reparo automático do Rafael':x=='reparado'?'✅ Já reparado':x=='feito'?'✅ Feito pelo Rafael — só na sua conta':x=='aprovada'?'✅ Aprovada':x=='recusada'?'✖ Recusada':'⏳ Aguardando o administrador';
+mi.innerHTML=(d.ideias||[]).map(i=>`<p><b>${st(i.status)}</b> <span class="mut">${new Date(i.criada_em).toLocaleString('pt-BR')}</span><br>${esc(i.texto)}</p>`).join('<hr>')||'<p class="mut">Nenhuma ideia registrada ainda.</p>'}}
+function anexarIdeia(inp){let f=inp.files[0];if(!f)return;if(f.size>3*1024*1024)return alert('Foto/print maior que 3 MB.');
+let r=new FileReader();r.onload=()=>{anexoIdeia={nome:f.name,conteudo_base64:String(r.result).split(',')[1]};
+document.getElementById('anexoIdeiaPrev').innerHTML=`<p>📎 ${esc(f.name)} <button class="sm ghost" onclick="anexoIdeia=null;document.getElementById('anexoIdeiaPrev').innerHTML=''">Remover</button></p><img alt="Prévia do print" style="max-width:220px;border-radius:10px" src="${r.result}">`};r.readAsDataURL(f)}
+async function enviarIdeia(){let t=document.getElementById('ideiaTxt');if(t.value.trim().length<3&&!anexoIdeia)return alert('Escreva, fale ou anexe uma foto/print.');
+try{let d=await api('/api/minha-ideia','POST',{texto:t.value,anexo:anexoIdeia});t.value='';anexoIdeia=null;
+let pv=document.getElementById('anexoIdeiaPrev');if(pv)pv.innerHTML='';
+if(d.theme)document.body.className=d.theme;await carregarChat();
+alert(d.status=='reparo'?'🔧 Reparo automático registrado.':d.status=='feito'?'✅ Feito! Ajuste aplicado só na sua conta.':'✅ Rafael respondeu na conversa.')}catch(e){alert(e.message)}}
 function falar(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('Microfone não disponível neste navegador. Digite sua ideia.');
 let r=new R();r.lang='pt-BR';r.onresult=e=>ideiaTxt.value=e.results[0][0].transcript;r.start()}
 async function mfaConfigurar(){let d=await api('/api/mfa/configurar','POST',{});mfaOut.textContent='Chave para o autenticador: '+d.secret+'\n'+d.aviso}

@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.18.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.19.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -42,7 +42,7 @@ class Idea(Base):
 class Audit(Base):
  __tablename__="audit";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);acao=Column(String(120));detalhe=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class Chat(Base):
- __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);created_at=Column(DateTime(timezone=True),default=now)
+ __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);anexo_nome=Column(String(200),default="");anexo_tipo=Column(String(40),default="");anexo_b64=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class PushSub(Base):
  __tablename__="push_subscriptions";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);cliente_id=Column(Integer,default=0);cliente_nome=Column(String(160),default="");endpoint=Column(Text);p256dh=Column(Text,default="");auth_key=Column(Text,default="");user_agent=Column(Text,default="");horario=Column(String(5),default="08:00");bip=Column(Integer,default=1);ativo=Column(Integer,default=1);ultimo_diario=Column(String(10),default="");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
 class PushNotif(Base):
@@ -52,9 +52,9 @@ class PushConfig(Base):
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
-for _col,_typ in (("permissions","TEXT DEFAULT ''"),("mfa_secret_enc","TEXT DEFAULT ''"),("mfa_enabled","INTEGER DEFAULT 0")):
+for _tab,_col,_typ in (("chat","anexo_nome","TEXT DEFAULT ''"),("chat","anexo_tipo","TEXT DEFAULT ''"),("chat","anexo_b64","TEXT DEFAULT ''"),("users","permissions","TEXT DEFAULT ''"),("users","mfa_secret_enc","TEXT DEFAULT ''"),("users","mfa_enabled","INTEGER DEFAULT 0")):
  try:
-  with engine.begin() as c:c.execute(text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {_col} {_typ}" if DB.startswith("postgresql") else f"ALTER TABLE users ADD COLUMN {_col} {_typ}"))
+  with engine.begin() as c:c.execute(text(f"ALTER TABLE {_tab} ADD COLUMN IF NOT EXISTS {_col} {_typ}" if DB.startswith("postgresql") else f"ALTER TABLE {_tab} ADD COLUMN {_col} {_typ}"))
  except Exception:pass
 with Session() as s:
  _adm=s.query(User).filter_by(username="admin").first();_ap=os.environ.get("ADMIN_PASSWORD") or ("" if DB.startswith("postgresql") else "admin123")
@@ -96,7 +96,8 @@ class Login(BaseModel):username:str;password:str;mfa_code:str=""
 class Cadastro(BaseModel):nome:str;empresa:str;email:str;whatsapp:str;senha:str;repita_senha:str;desejo:str=""
 class RecordIn(BaseModel):data:dict
 class IntegrationIn(BaseModel):name:str;identifier:str="";credentials:str=""
-class IdeaIn(BaseModel):texto:str=Field(max_length=2000)
+class AnexoIdeiaIn(BaseModel):nome:str="print";conteudo_base64:str=""
+class IdeaIn(BaseModel):texto:str=Field(default="",max_length=2000);anexo:AnexoIdeiaIn|None=None
 class ThemeIn(BaseModel):theme:str
 class IaIn(BaseModel):tipo:str="minuta";assunto:str;fatos:str="";pedido:str=""
 class UserIn(BaseModel):nome:str;email:str;senha:str;papel:str="Advogado"
@@ -106,7 +107,7 @@ def health():return {"ok":True,"sistema":"ADVOCACIA PRO","versao":VERSAO}
 def consultar_cep(cep:str,authorization:str=Header(None)):
  auth(authorization);digitos=re.sub(r"\D","",cep or "")
  if len(digitos)!=8:raise HTTPException(400,"Digite o CEP com 8 números.")
- req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.18"})
+ req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.19"})
  try:
   with urllib.request.urlopen(req,timeout=12) as r:d=json.loads(r.read().decode("utf-8"))
  except Exception:raise HTTPException(502,"Não consegui consultar o CEP (ViaCEP) agora. Confira a internet e tente de novo.")
@@ -318,19 +319,32 @@ def rafael(texto):
  if any(x in t for x in ("processo","prazo","agenda","cliente","honorário","honorario","documento","portal","cnj","audiência","audiencia")):
   return ("Posso ajudar no sistema: cadastre o processo com número CNJ, acompanhe prazos na Agenda e honorários no Financeiro. Mudança de formulário/programação aguarda o administrador Renilson autorizar.","duvida",None)
  return ("Encaminhei ao administrador Renilson. Meu atendimento é só sistema, configuração e programação do ADVOCACIA PRO.","pendente",None)
+def _anexo_ideia(b):
+ if not b.anexo or not b.anexo.conteudo_base64:return ("","","")
+ raw=b.anexo.conteudo_base64.split(",",1)[-1]
+ try:dados=base64.b64decode(raw,validate=True)
+ except Exception:raise HTTPException(400,"Anexo inválido. Envie foto/print JPG, PNG ou WebP.")
+ if len(dados)>3*1024*1024:raise HTTPException(400,"Anexo maior que 3 MB. Envie uma foto/print menor.")
+ tipo="image/jpeg" if dados[:3]==b"\xff\xd8\xff" else "image/png" if dados[:8]==b"\x89PNG\r\n\x1a\n" else "image/webp" if dados[:4]==b"RIFF" and dados[8:12]==b"WEBP" else ""
+ if not tipo:raise HTTPException(400,"Só aceito foto/print JPG, PNG ou WebP no chat.")
+ return (re.sub(r"[^\w. -]","_",b.anexo.nome or "print")[:120],tipo,base64.b64encode(dados).decode())
 @app.get("/api/minha-ideia")
 def chat_list(authorization:str|None=Header(None)):
  p=auth(authorization)
- with Session() as s:return {"items":[{"sender":c.sender,"texto":c.texto,"criada_em":c.created_at.isoformat()} for c in s.query(Chat).filter_by(user_id=p["uid"]).order_by(Chat.id).all()]}
+ with Session() as s:return {"items":[{"sender":c.sender,"texto":c.texto,"criada_em":c.created_at.isoformat(),"anexo":{"nome":c.anexo_nome,"tipo":c.anexo_tipo,"conteudo_base64":c.anexo_b64} if getattr(c,"anexo_b64","") else None} for c in s.query(Chat).filter_by(user_id=p["uid"]).order_by(Chat.id).all()],
+  "ideias":[{"id":i.id,"texto":i.texto,"status":i.status,"criada_em":i.created_at.isoformat()} for i in s.query(Idea).filter_by(user_id=p["uid"]).order_by(Idea.id.desc()).all()]}
 @app.post("/api/minha-ideia",status_code=201)
 def chat_send(b:IdeaIn,authorization:str|None=Header(None)):
- p=auth(authorization);resp,status,cor=rafael(b.texto)
+ p=auth(authorization);nome,tipo,b64=_anexo_ideia(b);texto=b.texto.strip()
+ if len(texto)<3 and not b64:raise HTTPException(400,"Escreva, fale ou anexe uma foto/print.")
+ resp,status,cor=rafael(texto or "erro na tela (print anexado)")
+ if b64:resp+=" 📎 Recebi seu print ("+nome+"); ele ficou guardado nesta conversa para o Rafael e o administrador verem."
  with Session() as s:
-  ideia=Idea(user_id=p["uid"],tenant_id=tenant(p),texto=b.texto,status=status);s.add(ideia)
-  s.add(Chat(user_id=p["uid"],sender="cliente",texto=b.texto));s.add(Chat(user_id=p["uid"],sender="rafael",texto=resp))
+  ideia=Idea(user_id=p["uid"],tenant_id=tenant(p),texto=texto or ("[print anexado: "+nome+"]"),status=status);s.add(ideia)
+  s.add(Chat(user_id=p["uid"],sender="cliente",texto=texto,anexo_nome=nome,anexo_tipo=tipo,anexo_b64=b64));s.add(Chat(user_id=p["uid"],sender="rafael",texto=resp))
   if cor:
    u=s.query(User).filter_by(id=p["uid"]).first();u.theme=cor
-  s.commit();return {"resposta":resp,"status":status,"theme":cor}
+  s.commit();return {"resposta":resp,"status":status,"theme":cor,"tipo":status}
 @app.get("/api-admin/ideias")
 def admin_ideias(authorization:str|None=Header(None)):
  p=auth(authorization)
