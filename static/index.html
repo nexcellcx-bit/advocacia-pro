@@ -32,10 +32,13 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 #alertaAgendaTopo .fechar{background:transparent;color:#fff;font-size:20px;padding:4px 10px}
 @keyframes alertaPiscar{50%{background:#7b1410}}
 @media (prefers-reduced-motion:reduce){#alertaAgendaTopo{animation-duration:3s}}
+#editorPeca{min-height:300px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--card);color:var(--txt);line-height:1.55;font-size:16px;outline:none}
+#editorPeca:focus{outline:2px solid var(--gold)}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.toolbar button{padding:7px 11px;font-size:14px}
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.15.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.16.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -289,10 +292,45 @@ ${campoCli('assunto','Assunto','Assunto principal do processo')}
 ${sel('status','Status',['em andamento','ativo','suspenso','encerrado','arquivado'])}</div>
 <label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações do processo"></textarea></label>
 <button class="gold" onclick="criar()">💾 Salvar processo</button> <span id="editInfo" class="mut"></span></div></div>
+<div class="card" id="pecaCard"><h3>📎 Anexos e ✍️ Editor de peça do processo</h3>
+<p class="mut">Anexe <b>Word, PDF</b> e outros arquivos, escreva a peça no editor e peça ajuda à <b>IA Rafael</b> aqui mesmo. Selecione o processo já cadastrado (ou use o número/cliente do formulário acima).</p>
+<label style="display:block;margin:8px 0"><b>Processo cadastrado</b><select id="pecaProcesso" onchange="carregarAnexosPecas()"><option value="">— usar número/cliente do formulário acima —</option>${d.items.map(x=>`<option value="${x.id}" data-cnj="${esc(x.numero_cnj||'')}" data-cliente="${esc(x.cliente||'')}">${esc(x.numero_cnj||'Processo #'+x.id)} · ${esc(x.cliente||'')}</option>`).join('')}</select></label>
+<h4>📎 Anexar arquivo (Word, PDF e outros)</h4>
+<input type="file" id="anexoPecaFile" multiple accept=".pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.txt,.png,.jpg,.jpeg,.webp,.gif,.zip,.mp3,.mp4">
+<input id="anexoPecaDesc" placeholder="Descrição do anexo (ex.: contrato assinado, prova, decisão)">
+<button class="gold" onclick="enviarAnexosPeca()">📎 Anexar arquivo(s)</button>
+<div id="listaAnexosPeca"></div>
+<h4>✍️ Editor de texto — fazer a peça</h4>
+<div class="grid"><label style="display:block;margin:8px 0"><b>Título da peça</b><input id="pecaTitulo" placeholder="Ex.: Resposta à acusação — cliente"></label>
+<label style="display:block;margin:8px 0"><b>Tipo de peça</b><select id="pecaTipo">${['Petição','Defesa','Contestação','Recurso','Habeas Corpus','Alegações finais','Manifestação','Outro'].map(x=>`<option>${x}</option>`).join('')}</select></label></div>
+<div class="toolbar">
+<button type="button" onclick="fmtPeca('bold')"><b>N</b></button><button type="button" onclick="fmtPeca('italic')"><i>I</i></button>
+<button type="button" onclick="fmtPeca('underline')"><u>S</u></button>
+<button type="button" onclick="fmtPeca('formatBlock','h3')">Título</button>
+<button type="button" onclick="fmtPeca('insertUnorderedList')">• Lista</button>
+<button type="button" onclick="fmtPeca('insertOrderedList')">1. Lista</button>
+<button type="button" onclick="fmtPeca('justifyLeft')">⬅</button><button type="button" onclick="fmtPeca('justifyCenter')">↔</button>
+<button type="button" onclick="fmtPeca('justifyRight')">➡</button><button type="button" onclick="fmtPeca('justifyFull')">Justificar</button>
+<button type="button" onclick="fmtPeca('undo')">↩ Desfazer</button><button type="button" onclick="fmtPeca('redo')">↪ Refazer</button></div>
+<div id="editorPeca" contenteditable="true" oninput="contarPalavrasPeca()"></div>
+<p class="mut" id="pecaContagem">0 palavra(s)</p>
+<button class="gold" onclick="salvarPeca()">💾 Salvar peça</button>
+<button onclick="exportarPeca('docx')">⬇ Exportar Word</button>
+<button onclick="imprimirPeca()">🖨️ Imprimir / PDF</button>
+<button onclick="exportarPeca('txt')">⬇ Texto (.txt)</button>
+<button class="ghost" onclick="novaPeca()">＋ Nova peça</button>
+<div id="listaPecasSalvas"></div>
+<h4>🤖 Pesquisar / perguntar à IA Rafael</h4>
+<p class="mut">O Rafael responde e ajuda a montar a peça usando o processo, o cliente e o texto do editor. Sem jurisprudência inventada; revisão do advogado obrigatória.</p>
+<textarea id="rafaelPergunta" placeholder="Ex.: Rafael, monte a estrutura da defesa deste processo / revise este trecho / o que pedir no habeas corpus?"></textarea>
+<textarea id="rafaelFatos" placeholder="Fatos do caso (datas, o que aconteceu, provas) — ajuda o Rafael a montar a minuta"></textarea>
+<button class="gold" id="btnRafael" onclick="perguntarRafael()">🤖 Perguntar ao Rafael</button>
+<button onclick="perguntarRafael('estrutura')">🧱 Gerar estrutura da peça</button>
+<div id="rafaelOut"></div></div>
 <div id="listaProc">${d.items.map(x=>`<div class="card procCard" data-busca="${esc(((x.numero_cnj||'')+' '+(x.cliente||'')+' '+(x.parte_contraria||'')+' '+(x.tribunal||'')).toLowerCase())}" data-status="${esc(x.status||'')}" data-area="${esc(x.area||'')}">
 <b>⚖️ ${esc(x.numero_cnj||'Processo #'+x.id)}</b><br><span class="mut">${esc(x.cliente||'')} · ${esc(x.area||'')} · ${esc(x.fase||'')} · <b>${esc(x.status||'em andamento')}</b><br>${esc(x.tribunal||'')} ${esc(x.comarca||'')} ${esc(x.vara||'')}</span>
 <br><button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button>
-<details style="display:inline-block"><summary>⋯ Mais ações</summary><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></details></div>`).join('')||'<div class="card">Nenhum processo cadastrado. Toque em ＋ Adicionar processo.</div>'}</div>`;return}
+<details style="display:inline-block"><summary>⋯ Mais ações</summary><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></details></div>`).join('')||'<div class="card">Nenhum processo cadastrado. Toque em ＋ Adicionar processo.</div>'}</div>`;carregarAnexosPecas();return}
 if(m=='clientes'){let procs=await api('/api/registros/processos');let fins=await api('/api/registros/financeiro');
 conteudo.innerHTML=`<div class="card"><h3>👥 Clientes</h3><button class="gold" onclick="document.getElementById('formCli').classList.toggle('hidden')">＋ Adicionar cliente</button>
 <input id="buscaCli" placeholder="Pesquisar nome, CPF/CNPJ ou processo" oninput="filtrarClientes()">
@@ -583,8 +621,8 @@ else if(abaProc=='dados')corpo=Object.entries(p).filter(([k])=>!['id','module'].
 else if(abaProc=='timeline')corpo=d.timeline.map(x=>`<p>📌 <b>${dbr(x.data)}</b> — ${esc(x.titulo)}<br><span class="mut">${esc(x.detalhe||'')}</span></p>`).join('')||'Sem eventos. Cadastre movimentações.';
 else if(abaProc=='documentos')corpo=(d.documentos.map(x=>`<p>📄 <b>${esc(x.titulo||'')}</b><br>${esc(x.conteudo||'')}</p>`).join('')||'')+
 d.anexos.map(x=>`<p>📎 ${esc(x.nome)} (${Math.round((x.tamanho||0)/1024)} KB) <button class="sm" onclick="baixarAnexo(${x.id},'${esc(x.nome)}')">Baixar</button></p>`).join('')+
-`<hr><input type="file" id="anexoFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt"><button class="gold" onclick="enviarAnexo(${p.id})">Enviar anexo</button>`;
-else if(abaProc=='ia')corpo=`<p class="mut">Use a aba Inteligência artificial para gerar rascunho com os fatos deste processo. Revisão do advogado obrigatória.</p><button class="gold" onclick="abrir('ia')">Abrir IA jurídica</button>`;
+`<hr><input type="file" id="anexoFile" accept=".pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.txt,.png,.jpg,.jpeg,.webp,.gif,.zip,.mp3,.mp4" multiple><button class="gold" onclick="enviarAnexo(${p.id})">Enviar anexo</button>`;
+else if(abaProc=='ia')corpo=`<p class="mut">Editor de peça com anexos Word/PDF e IA Rafael: volte em Processos e use o campo 📎 Anexos e ✍️ Editor de peça, selecionando este processo.</p><button class="gold" onclick="abrir('ia')">Abrir IA jurídica</button>`;
 else{let items=d[abaProc]||[];corpo=items.map(x=>`<p>${Object.entries(x).filter(([k])=>!['id','module','processo_id'].includes(k)).map(([k,v])=>`<b>${esc(k)}:</b> ${esc(v)}`).join(' · ')}</p>`).join('')||'Nenhum registro ligado a este processo.';
 corpo+=`<hr><input id="novoTitulo" placeholder="Título/descrição"><input id="novoData" type="date"><button class="gold" onclick="addRel('${abaProc}',${p.id})">＋ Adicionar</button>`}
 conteudo.innerHTML=`<div class="card"><button class="ghost sm" onclick="abrir('processos')">← Voltar</button>
@@ -633,6 +671,50 @@ async function calc4(tipo){let d=await api('/api/calculadora','POST',{tipo,salar
 cxOut.textContent=d.memoria.join('\n')+'\nResultado: '+brl(d.resultado)+'\n'+d.aviso}
 
 
+
+let pecaAtualId=null,rafaelResposta='';
+function dadosPecaProcesso(){let sel=document.getElementById('pecaProcesso');let opt=sel&&sel.selectedOptions[0];
+return{processo_id:sel&&sel.value?+sel.value:0,processo:(opt&&opt.dataset.cnj)||(document.getElementById('f_numero_cnj')||{}).value||'',
+cliente:(opt&&opt.dataset.cliente)||(document.getElementById('f_cliente')||{}).value||''}}
+async function carregarAnexosPecas(){let dp=dadosPecaProcesso();
+try{let a=await api('/api/anexos?processo_id='+dp.processo_id+(dp.processo_id?'':'&processo='+encodeURIComponent(dp.processo)));
+listaAnexosPeca.innerHTML=a.items.map(x=>`<p>📎 <b>${esc(x.nome)}</b> (${Math.round((x.tamanho||0)/1024)} KB)${x.descricao?' · '+esc(x.descricao):''} <button class="sm" onclick="baixarAnexo(${x.id},'${esc(x.nome).replaceAll("'","")}')">Baixar</button></p>`).join('')||'<p class="mut">Nenhum anexo neste processo ainda.</p>';
+let pc=await api('/api/pecas?processo_id='+dp.processo_id+(dp.processo_id?'':'&processo='+encodeURIComponent(dp.processo)));
+listaPecasSalvas.innerHTML=pc.items.length?'<h4>Peças salvas</h4>'+pc.items.map(x=>`<p>✍️ <b>${esc(x.titulo)}</b> · ${esc(x.tipo||'')} · ${x.palavras} palavra(s) <button class="sm gold" onclick="abrirPecaSalva(${x.id})">Abrir no editor</button> <button class="sm" onclick="baixarPeca(${x.id},'docx')">Word</button></p>`).join(''):'';
+cache.pecas=pc.items}catch(e){listaAnexosPeca.innerHTML='<p class="mut">'+esc(e.message)+'</p>'}}
+async function enviarAnexosPeca(){let fs=[...anexoPecaFile.files];if(!fs.length)return alert('Escolha o arquivo Word, PDF ou outro.');
+let dp=dadosPecaProcesso();
+for(let f of fs){if(f.size>10*1024*1024){alert(f.name+': maior que 10 MB.');continue}
+let buf=new Uint8Array(await f.arrayBuffer()),bin='';for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode(...buf.subarray(i,i+8192));
+try{await api('/api/anexos','POST',{...dp,descricao:anexoPecaDesc.value,nome:f.name,tipo:f.type,conteudo_b64:btoa(bin)})}
+catch(e){alert(f.name+': '+e.message)}}
+anexoPecaFile.value='';carregarAnexosPecas();alert('Anexo(s) guardado(s) no processo.')}
+function fmtPeca(cmd,val){document.execCommand(cmd,false,val||null);editorPeca.focus()}
+function contarPalavrasPeca(){let t=editorPeca.innerText.trim();pecaContagem.textContent=(t?t.split(/\s+/).length:0)+' palavra(s)'}
+function novaPeca(){pecaAtualId=null;pecaTitulo.value='';editorPeca.innerHTML='';contarPalavrasPeca()}
+async function salvarPeca(){let dp=dadosPecaProcesso();let body={...dp,titulo:pecaTitulo.value||'Peça jurídica',tipo:pecaTipo.value,texto:editorPeca.innerText.trim(),html:editorPeca.innerHTML};
+try{let d=pecaAtualId?await api('/api/pecas/'+pecaAtualId,'PUT',body):await api('/api/pecas','POST',body);
+pecaAtualId=d.id;alert('Peça salva: '+d.titulo+' ('+d.palavras+' palavras).');carregarAnexosPecas()}catch(e){alert(e.message)}}
+function abrirPecaSalva(id){let x=(cache.pecas||[]).find(i=>i.id==id);if(!x)return;pecaAtualId=id;pecaTitulo.value=x.titulo||'';
+pecaTipo.value=x.tipo||'Petição';editorPeca.innerHTML=x.html||esc(x.texto||'').replaceAll('\n','<br>');contarPalavrasPeca();
+editorPeca.scrollIntoView({behavior:'smooth',block:'center'})}
+async function baixarPeca(id,formato){let r=await fetch('/api/pecas/'+id+'/exportar?formato='+formato,{headers:{Authorization:'Bearer '+tok}});
+if(!r.ok)return alert('Salve a peça antes de exportar.');let b=await r.blob();let a=document.createElement('a');
+a.href=URL.createObjectURL(b);a.download=(pecaTitulo.value||'peca')+'.'+formato;a.click()}
+async function exportarPeca(formato){if(!pecaAtualId)await salvarPeca();if(pecaAtualId)baixarPeca(pecaAtualId,formato)}
+function imprimirPeca(){let w=window.open('','_blank');w.document.write('<html><head><title>'+esc(pecaTitulo.value||'Peça')+'</title><style>body{font-family:Georgia,serif;max-width:760px;margin:40px auto;line-height:1.6;font-size:16px;text-align:justify}</style></head><body>'+editorPeca.innerHTML+'</body></html>');
+w.document.close();w.focus();w.print()}
+async function perguntarRafael(acao){let dp=dadosPecaProcesso();let btn=document.getElementById('btnRafael');
+btn.disabled=true;btn.innerHTML='<span class="bolinha"></span>Rafael pensando…';
+try{let d=await api('/api/ia/rafael','POST',{...dp,pergunta:rafaelPergunta.value,tipo_peca:pecaTipo.value,
+fatos:rafaelFatos.value,texto_atual:editorPeca.innerText,acao:acao||'ajudar'});rafaelResposta=d.resposta;
+rafaelOut.innerHTML=`<div class="bolha r"><b>🤖 Rafael:</b><pre>${esc(d.resposta)}</pre><p class="mut">${esc(d.fonte)} · ${esc(d.aviso)}</p>
+<button class="sm gold" onclick="inserirRafael(false)">⬇ Inserir no editor</button>
+<button class="sm" onclick="inserirRafael(true)">Substituir texto do editor</button></div>`}
+catch(e){alert(e.message)}btn.disabled=false;btn.innerHTML='🤖 Perguntar ao Rafael'}
+function inserirRafael(substituir){let html=esc(rafaelResposta).replaceAll('\n','<br>');
+if(substituir||!editorPeca.innerText.trim())editorPeca.innerHTML=html;else editorPeca.innerHTML+='<br><br>'+html;
+contarPalavrasPeca();editorPeca.scrollIntoView({behavior:'smooth',block:'center'})}
 function filtrarProcessos(){let q=(document.getElementById('buscaProc').value||'').toLowerCase(),st=filtroStatus.value,ar=filtroArea.value;
 document.querySelectorAll('.procCard').forEach(c=>c.style.display=(!q||c.dataset.busca.includes(q))&&(!st||c.dataset.status==st)&&(!ar||c.dataset.area==ar)?'':'none')}
 async function importarConsulta(){try{let d=await api('/api/registros/consultas');let ult=d.items[d.items.length-1];

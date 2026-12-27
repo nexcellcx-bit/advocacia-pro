@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.15.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.16.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -22,9 +22,9 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas","assinaturas","whatsapp_config"}
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas","assinaturas","whatsapp_config","pecas"}
 ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
-INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
+INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil","IA externa (OpenAI/compatível)"]
 def now():return datetime.now(timezone.utc)
 def hp(p):
  s=secrets.token_hex(16);return s+"$"+hashlib.pbkdf2_hmac("sha256",p.encode(),s.encode(),120000).hex()
@@ -385,7 +385,7 @@ def permissoes(b:PermIn,authorization:str|None=Header(None)):
 from fastapi.responses import Response
 class CalcIn(BaseModel):
  tipo:str;valor:float=0;taxa:float=0;meses:float=0;salario:float=0;anos:float=0;percentual:float=0;pena_anos:float=0;cumprido_meses:float=0;dias:float=0;indice:float=0;horas:float=0
-class AnexoIn(BaseModel):processo_id:int=0;nome:str;tipo:str="application/octet-stream";conteudo_b64:str
+class AnexoIn(BaseModel):processo_id:int=0;processo:str="";cliente:str="";cliente_id:int=0;descricao:str="";nome:str;tipo:str="application/octet-stream";conteudo_b64:str
 @app.get("/api/dashboard3")
 def dashboard3(authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p);hoje=date.today();amanha=(hoje+timedelta(days=1)).isoformat();semana=(hoje+timedelta(days=7)).isoformat();h=hoje.isoformat()
@@ -423,17 +423,29 @@ def processo_detalhe(pid:int,authorization:str|None=Header(None)):
   if proc.get("data_distribuicao"):timeline.append({"data":proc["data_distribuicao"],"tipo":"distribuição","titulo":"Distribuição do processo","detalhe":proc.get("tribunal","")})
   timeline.sort(key=lambda x:str(x["data"]))
   return {"processo":proc,**rel,"anexos":anexos,"timeline":timeline}
+EXT_ANEXO=r"\.(pdf|png|jpe?g|webp|gif|docx?|odt|rtf|xlsx?|ods|csv|txt|zip|mp3|mp4)$"
+@app.get("/api/anexos")
+def anexo_listar(processo_id:int=0,processo:str="",authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tenant(p),module="anexos").order_by(Record.id.desc()).all()]
+  if processo_id:rows=[x for x in rows if str(x.get("processo_id") or "")==str(processo_id)]
+  elif processo:rows=[x for x in rows if x.get("processo")==processo]
+  return {"items":[{k:v for k,v in x.items() if k!="conteudo_b64"} for x in rows]}
 @app.post("/api/anexos",status_code=201)
 def anexo_criar(b:AnexoIn,authorization:str|None=Header(None)):
  p=auth(authorization)
  try:raw=base64.b64decode(b.conteudo_b64,validate=True)
  except Exception:raise HTTPException(400,"Arquivo inválido.")
- if len(raw)>5*1024*1024:raise HTTPException(400,"Arquivo maior que 5 MB.")
- if not re.search(r"\.(pdf|png|jpe?g|webp|docx?|xlsx?|txt)$",b.nome.lower()):raise HTTPException(400,"Envie PDF, imagem, Word, Excel ou texto.")
- d={"processo_id":b.processo_id,"nome":b.nome,"tipo":b.tipo,"tamanho":len(raw),"conteudo_b64":b.conteudo_b64}
+ if len(raw)>10*1024*1024:raise HTTPException(400,"Arquivo maior que 10 MB.")
+ if not re.search(EXT_ANEXO,b.nome.lower()):raise HTTPException(400,"Envie Word, PDF, imagem, Excel, texto, áudio, vídeo ou ZIP.")
+ if b.nome.lower().endswith(".pdf") and not raw.startswith(b"%PDF"):raise HTTPException(400,"O arquivo não é um PDF válido.")
+ if re.search(r"\.(docx|xlsx|odt|ods|zip)$",b.nome.lower()) and not raw.startswith(b"PK"):raise HTTPException(400,"Arquivo Office/ZIP inválido.")
+ d={"processo_id":b.processo_id,"processo":b.processo,"cliente":b.cliente,"cliente_id":b.cliente_id,"descricao":b.descricao,
+    "nome":b.nome,"tipo":b.tipo,"tamanho":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"conteudo_b64":b.conteudo_b64}
  with Session() as s:
-  r=Record(tenant_id=tenant(p),module="anexos",data=json.dumps(d,ensure_ascii=False));s.add(r);s.commit()
-  return {"id":r.id,"nome":b.nome,"tamanho":len(raw)}
+  r=Record(tenant_id=tenant(p),module="anexos",data=json.dumps(d,ensure_ascii=False));s.add(r);audit(s,p,"anexar arquivo",b.nome);s.commit()
+  return {"id":r.id,"nome":b.nome,"tamanho":len(raw),"sha256":d["sha256"]}
 @app.get("/api/anexos/{aid}/baixar")
 def anexo_baixar(aid:int,authorization:str|None=Header(None)):
  p=auth(authorization)
@@ -442,6 +454,132 @@ def anexo_baixar(aid:int,authorization:str|None=Header(None)):
   if not r:raise HTTPException(404,"Anexo não encontrado")
   d=json.loads(r.data);raw=base64.b64decode(d["conteudo_b64"])
   return Response(raw,media_type=d.get("tipo") or "application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{d.get("nome","anexo")}"'})
+
+# ---- Editor de peça + IA Rafael (4.16) ----
+import html as _html,io as _io,zipfile as _zip
+class PecaIn(BaseModel):
+ processo_id:int=0;processo:str="";cliente:str="";cliente_id:int=0;titulo:str="Peça jurídica";tipo:str="Petição";texto:str="";html:str=""
+class RafaelIn(BaseModel):
+ pergunta:str="";tipo_peca:str="Petição";processo_id:int=0;processo:str="";cliente:str="";fatos:str="";texto_atual:str="";acao:str="ajudar"
+def _texto_limpo(t):
+ t=re.sub(r"<br\s*/?>","\n",t or "",flags=re.I);t=re.sub(r"</(p|div|h[1-6]|li)>","\n",t,flags=re.I)
+ t=re.sub(r"<[^>]+>","",t);return _html.unescape(t).strip()
+def _peca_dict(r):
+ d=rec(r);d["palavras"]=len((d.get("texto") or "").split());return d
+@app.get("/api/pecas")
+def pecas_listar(processo_id:int=0,processo:str="",authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  rows=[_peca_dict(r) for r in s.query(Record).filter_by(tenant_id=tenant(p),module="pecas").order_by(Record.id.desc()).all()]
+  if processo_id:rows=[x for x in rows if str(x.get("processo_id") or "")==str(processo_id)]
+  elif processo:rows=[x for x in rows if x.get("processo")==processo]
+  return {"items":rows}
+@app.post("/api/pecas",status_code=201)
+def peca_criar(b:PecaIn,authorization:str|None=Header(None)):
+ p=auth(authorization);texto=b.texto.strip() or _texto_limpo(b.html)
+ if not texto:raise HTTPException(400,"Escreva a peça no editor antes de salvar.")
+ d={"processo_id":b.processo_id,"processo":b.processo,"cliente":b.cliente,"cliente_id":b.cliente_id,
+    "titulo":b.titulo.strip() or "Peça jurídica","tipo":b.tipo,"texto":texto,"html":b.html,"status":"rascunho",
+    "atualizada_em":now().isoformat()}
+ with Session() as s:
+  r=Record(tenant_id=tenant(p),module="pecas",data=json.dumps(d,ensure_ascii=False));s.add(r);audit(s,p,"salvar peça",d["titulo"]);s.commit()
+  return _peca_dict(r)
+@app.put("/api/pecas/{pid}")
+def peca_editar(pid:int,b:PecaIn,authorization:str|None=Header(None)):
+ p=auth(authorization);texto=b.texto.strip() or _texto_limpo(b.html)
+ if not texto:raise HTTPException(400,"Escreva a peça no editor antes de salvar.")
+ with Session() as s:
+  r=s.query(Record).filter_by(id=pid,tenant_id=tenant(p),module="pecas").first()
+  if not r:raise HTTPException(404,"Peça não encontrada")
+  d=json.loads(r.data);d.update({"titulo":b.titulo.strip() or d.get("titulo","Peça jurídica"),"tipo":b.tipo,
+   "texto":texto,"html":b.html,"processo_id":b.processo_id or d.get("processo_id",0),
+   "processo":b.processo or d.get("processo",""),"cliente":b.cliente or d.get("cliente",""),
+   "atualizada_em":now().isoformat()});r.data=json.dumps(d,ensure_ascii=False);audit(s,p,"editar peça",d["titulo"]);s.commit()
+  return _peca_dict(r)
+@app.get("/api/pecas/{pid}/exportar")
+def peca_exportar(pid:int,formato:str="docx",authorization:str|None=Header(None)):
+ p=auth(authorization)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=pid,tenant_id=tenant(p),module="pecas").first()
+  if not r:raise HTTPException(404,"Peça não encontrada")
+  d=json.loads(r.data)
+ titulo=d.get("titulo","peca");nome=re.sub(r"[^A-Za-z0-9_-]+","-",titulo).strip("-") or "peca"
+ texto=d.get("texto","")
+ if formato=="txt":
+  return Response(texto,media_type="text/plain; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{nome}.txt"'})
+ if formato!="docx":raise HTTPException(400,"Formato: docx ou txt. Para PDF, use Imprimir/PDF na tela.")
+ paras="".join(f"<w:p><w:pPr><w:jc w:val=\"both\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{_html.escape(l)}</w:t></w:r></w:p>" if l.strip() else "<w:p/>" for l in texto.split("\n"))
+ doc=('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+paras+
+  '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1701"/></w:sectPr></w:body></w:document>')
+ ct=('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+  '<Default Extension="xml" ContentType="application/xml"/>'
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+ rels=('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
+ buf=_io.BytesIO()
+ with _zip.ZipFile(buf,"w",_zip.ZIP_DEFLATED) as z:
+  z.writestr("[Content_Types].xml",ct);z.writestr("_rels/.rels",rels);z.writestr("word/document.xml",doc)
+ return Response(buf.getvalue(),media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  headers={"Content-Disposition":f'attachment; filename="{nome}.docx"'})
+def _rafael_local(b,proc):
+ tipo=(b.tipo_peca or "Petição").strip();perg=(b.pergunta or "").strip();fatos=(b.fatos or "").strip()
+ cliente=b.cliente or proc.get("cliente","") or "[cliente]";cnj=b.processo or proc.get("numero_cnj","") or "[número CNJ]"
+ adv=proc.get("advogado_responsavel","") or "[advogado responsável, OAB]"
+ estrutura={
+  "habeas corpus":["I — DA PRISÃO E DA URGÊNCIA (data, autoridade coatora, fundamento da prisão)","II — DA AUSÊNCIA DOS REQUISITOS DA PRISÃO PREVENTIVA (art. 312 do CPP: materialidade, indícios e perigo concreto)","III — DAS MEDIDAS CAUTELARES DIVERSAS (art. 319 do CPP)","IV — DO PEDIDO LIMINAR e, no mérito, da concessão da ordem"],
+  "contestação":["I — PRELIMINARES (se houver: incompetência, ilegitimidade, prescrição)","II — DOS FATOS (versão do réu, com datas e documentos)","III — DO MÉRITO (rebater ponto a ponto a inicial)","IV — DAS PROVAS que pretende produzir","V — DOS PEDIDOS (improcedência, custas e honorários)"],
+  "recurso":["I — DA TEMPESTIVIDADE e do cabimento","II — DA DECISÃO RECORRIDA (resumo fiel)","III — DAS RAZÕES (erro de fato/direito, ponto a ponto)","IV — DO PEDIDO DE REFORMA/ANULAÇÃO e do efeito suspensivo, se cabível"],
+  "defesa":["I — DOS FATOS (cronologia com datas)","II — DA TESE DEFENSIVA principal e das subsidiárias","III — DAS PROVAS e testemunhas","IV — DOS PEDIDOS"],
+ }.get(tipo.lower(),["I — DOS FATOS (cronologia, datas, documentos)","II — DO DIREITO (fundamento legal conferido em fonte oficial)","III — DAS PROVAS","IV — DOS PEDIDOS (claros e numerados)"])
+ linhas=[f"Olá! Sou o Rafael. Vou ajudar você a montar a peça: {tipo}.",""]
+ if perg:linhas+=["Sobre o que você perguntou:",perg,""]
+ linhas+=["Estrutura sugerida para esta peça:"]
+ linhas+=[f"  {i}. {x}" for i,x in enumerate(estrutura,1)]
+ linhas+=["","Minuta inicial (complete os colchetes com os dados reais):","",
+  f"EXCELENTÍSSIMO(A) SENHOR(A) JUIZ(A) DE DIREITO — {proc.get('vara','[vara]')}, {proc.get('comarca','[comarca]')}",
+  "",f"Processo nº {cnj}",f"Cliente: {cliente} · Advogado: {adv}","",
+  f"{tipo.upper()}","",
+  "DOS FATOS",fatos or "[Descreva os fatos em ordem cronológica: o que aconteceu, quando, quem participou e quais documentos provam.]","",
+  "DO DIREITO","[Insira aqui a fundamentação legal conferida em fonte oficial. Eu não invento lei nem jurisprudência — confira antes de protocolar.]","",
+  "DOS PEDIDOS","a) [pedido principal];","b) [pedidos subsidiários];","c) a produção das provas indicadas.","",
+  "Nestes termos, pede deferimento.","[Cidade], [data].",adv,"",
+  "Próximos passos: 1) complete os fatos com datas; 2) anexe os documentos (Word/PDF) aqui no processo; "
+  "3) peça-me para revisar um trecho colando o texto; 4) revise tudo antes de protocolar — a responsabilidade é do advogado."]
+ return "\n".join(linhas)
+@app.post("/api/ia/rafael")
+def ia_rafael(b:RafaelIn,authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);proc={}
+ with Session() as s:
+  if b.processo_id:
+   r=s.query(Record).filter_by(id=b.processo_id,tenant_id=tid,module="processos").first()
+   if r:proc=rec(r)
+  integ=s.query(Integration).filter_by(tenant_id=tid,name="IA externa (OpenAI/compatível)").first()
+  cred=integ.credentials_enc if integ else "";ident=integ.identifier if integ else ""
+ if cred:
+  try:
+   chave=FERNET.decrypt(cred.encode()).decode();cfg={}
+   try:cfg=json.loads(chave)
+   except Exception:cfg={"api_key":chave}
+   base=(cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/");modelo=cfg.get("model") or ident or "gpt-4o-mini"
+   prompt=(f"Você é Rafael, assistente jurídico do ADVOCACIA PRO. Ajude a montar a peça ({b.tipo_peca}) "
+    f"do processo {b.processo or proc.get('numero_cnj','')} do cliente {b.cliente or proc.get('cliente','')}. "
+    f"Pergunta do advogado: {b.pergunta}\nFatos: {b.fatos}\nTexto atual:\n{b.texto_atual[:6000]}\n"
+    "Responda em português, com estrutura e minuta. Nunca invente jurisprudência, número de processo ou lei; "
+    "marque [conferir] onde precisar de fonte oficial. Exija revisão do advogado.")
+   req=urllib.request.Request(base+"/chat/completions",data=json.dumps({"model":modelo,
+    "messages":[{"role":"system","content":"Assistente jurídico. Não invente jurisprudência."},
+                {"role":"user","content":prompt}]}).encode(),
+    headers={"Content-Type":"application/json","Authorization":"Bearer "+cfg.get("api_key","")})
+   with urllib.request.urlopen(req,timeout=45) as resp:dados=json.loads(resp.read())
+   texto=dados["choices"][0]["message"]["content"]
+   return {"resposta":texto,"fonte":"IA externa configurada pelo escritório","aviso":"Revise e confira fontes oficiais antes de protocolar. Sigilo: o texto foi enviado ao provedor configurado."}
+  except Exception as e:
+   return {"resposta":_rafael_local(b,proc),"fonte":"Rafael local (a IA externa falhou: "+str(e)[:120]+")",
+           "aviso":"Rascunho local sem jurisprudência inventada. Revise antes de usar."}
+ return {"resposta":_rafael_local(b,proc),"fonte":"Rafael local — sem IA externa configurada",
+         "aviso":"Para IA externa real, cadastre a chave em Configurações → IA externa (OpenAI/compatível). Nada de jurisprudência inventada; revise antes de protocolar."}
 @app.post("/api/atendimentos/{aid}/converter",status_code=201)
 def converter(aid:int,authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p)

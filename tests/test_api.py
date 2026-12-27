@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.12.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.16.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -248,7 +248,7 @@ def test_assinatura_ideia_cert_link_qr():
  assert "NÃO é certificado ICP-Brasil" in j["certificado"]["tipo"]
  token=j["link"].rsplit("/",1)[1]
  page=c.get("/assinar/"+token);assert page.status_code==200
- for txt in ["Assinar contrato e procuração","IDEIA CERT","digital ou o rosto","Ler o contrato","Ler a procuração","111.444.777-35"[:0]+"Cliente Assina"]:
+ for txt in ["assinatura pelo celular","IDEIA CERT","digital ou o rosto","Ler o contrato","Ler a procuração","111.444.777-35"[:0]+"Cliente Assina"]:
   assert txt in page.text,txt
  assert "***.444.***-35" in page.text  # documento mascarado no cabeçalho
  # CPF errado e sem aceite recusam
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.15.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.16.0"]:
   assert txt in page,txt
 
 
@@ -407,7 +407,7 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.15.0"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.16.0"]:assert txt in page,txt
 
 def test_whatsapp_linha_pro_qr_fila_automacoes():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
@@ -428,7 +428,7 @@ def test_whatsapp_linha_pro_qr_fila_automacoes():
  c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
  page=c.get("/").text
  for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.15.0"]:assert txt in page,txt
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.16.0"]:assert txt in page,txt
 
 def test_advogado_cadastro_rico_gravar():
  import random
@@ -449,4 +449,35 @@ def test_advogado_cadastro_rico_gravar():
  assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
  page=c.get("/").text
  for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
-  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.15.0"]:assert txt in page,txt
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.16.0"]:assert txt in page,txt
+
+def test_peca_anexo_editor_ia_rafael():
+ import base64,io,zipfile
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Peça"}},headers=h).json()
+ proc=c.post("/api/registros/processos",json={"data":{"numero_cnj":"0000022-34.2026.8.10.0001","cliente":"Cliente Peça","cliente_id":cli["id"],"vara":"1ª Vara Criminal","comarca":"Caxias/MA"}},headers=h).json()
+ pdf=base64.b64encode(b"%PDF-1.4 teste").decode()
+ a=c.post("/api/anexos",json={"processo_id":proc["id"],"processo":proc["numero_cnj"],"cliente":"Cliente Peça","descricao":"decisão","nome":"decisao.pdf","tipo":"application/pdf","conteudo_b64":pdf},headers=h)
+ assert a.status_code==201,a.text
+ buf=io.BytesIO()
+ with zipfile.ZipFile(buf,"w") as z:z.writestr("word/document.xml","<x/>")
+ docx=base64.b64encode(buf.getvalue()).decode()
+ a2=c.post("/api/anexos",json={"processo_id":proc["id"],"nome":"minuta.docx","tipo":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","conteudo_b64":docx},headers=h)
+ assert a2.status_code==201,a2.text
+ bad=c.post("/api/anexos",json={"processo_id":proc["id"],"nome":"falso.pdf","conteudo_b64":base64.b64encode(b"nao pdf").decode()},headers=h)
+ assert bad.status_code==400
+ lista=c.get(f"/api/anexos?processo_id={proc['id']}",headers=h).json()["items"]
+ assert {x["nome"] for x in lista}>={"decisao.pdf","minuta.docx"} and all("conteudo_b64" not in x for x in lista)
+ ia=c.post("/api/ia/rafael",json={"pergunta":"Monte a defesa","tipo_peca":"Defesa","processo_id":proc["id"],"fatos":"Cliente intimado em 10/01/2026."},headers=h)
+ assert ia.status_code==200,ia.text;j=ia.json()
+ assert "Rafael" in j["resposta"] and "Cliente Peça" in j["resposta"] and "não invento" in j["resposta"]
+ peca=c.post("/api/pecas",json={"processo_id":proc["id"],"processo":proc["numero_cnj"],"cliente":"Cliente Peça","titulo":"Defesa teste","tipo":"Defesa","texto":j["resposta"],"html":"<p>Defesa</p>"},headers=h)
+ assert peca.status_code==201,peca.text;pid=peca.json()["id"];assert peca.json()["palavras"]>20
+ ed=c.put(f"/api/pecas/{pid}",json={"titulo":"Defesa teste v2","tipo":"Defesa","texto":"Texto final da peça para exportar.","html":"<p>Texto final</p>"},headers=h)
+ assert ed.json()["titulo"]=="Defesa teste v2"
+ exp=c.get(f"/api/pecas/{pid}/exportar?formato=docx",headers=h)
+ assert exp.status_code==200 and exp.content.startswith(b"PK")
+ with zipfile.ZipFile(io.BytesIO(exp.content)) as z:assert "Texto final" in z.read("word/document.xml").decode()
+ txt=c.get(f"/api/pecas/{pid}/exportar?formato=txt",headers=h);assert "Texto final" in txt.text
+ page=c.get("/").text
+ for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","v4.16.0"]:assert t in page,t
