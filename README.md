@@ -25,3 +25,8 @@ Pendências externas: ADMIN_PASSWORD/SECRET_KEY no Render e repo privado (ação
 ## 4.16.0 — Anexos, editor de peça e IA Rafael
 
 Em Processos: anexar Word/PDF e outros arquivos (até 10 MB) ao processo, editor de texto com formatação para fazer a peça, salvar/exportar Word (.docx)/imprimir PDF/texto e campo **Pesquisar/perguntar à IA Rafael**, que responde e ajuda a montar a peça (inserir no editor). Sem IA externa configurada, o Rafael local monta estrutura/minuta sem inventar jurisprudência; com chave cadastrada em Configurações → IA externa (OpenAI/compatível), usa o provedor do escritório.
+
+
+## 4.16.1 — Menu lateral deslizante
+
+No celular, arrastar o dedo da borda esquerda para a direita abre o menu lateral acompanhando o dedo; arrastar para a esquerda (ou tocar fora / no fundo escuro) fecha. Tocar num item do menu também fecha.

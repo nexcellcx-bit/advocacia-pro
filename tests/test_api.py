@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.16.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.16.1"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.16.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.16.1"]:
   assert txt in page,txt
 
 
@@ -407,7 +407,7 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.16.0"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.16.1"]:assert txt in page,txt
 
 def test_whatsapp_linha_pro_qr_fila_automacoes():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
@@ -428,7 +428,7 @@ def test_whatsapp_linha_pro_qr_fila_automacoes():
  c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
  page=c.get("/").text
  for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.16.0"]:assert txt in page,txt
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.16.1"]:assert txt in page,txt
 
 def test_advogado_cadastro_rico_gravar():
  import random
@@ -449,7 +449,7 @@ def test_advogado_cadastro_rico_gravar():
  assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
  page=c.get("/").text
  for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
-  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.16.0"]:assert txt in page,txt
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.16.1"]:assert txt in page,txt
 
 def test_peca_anexo_editor_ia_rafael():
  import base64,io,zipfile
@@ -480,4 +480,4 @@ def test_peca_anexo_editor_ia_rafael():
  with zipfile.ZipFile(io.BytesIO(exp.content)) as z:assert "Texto final" in z.read("word/document.xml").decode()
  txt=c.get(f"/api/pecas/{pid}/exportar?formato=txt",headers=h);assert "Texto final" in txt.text
  page=c.get("/").text
- for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","v4.16.0"]:assert t in page,t
+ for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.16.1"]:assert t in page,t
