@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.7.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.8.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -273,3 +273,30 @@ def test_assinatura_ideia_cert_link_qr():
  page2=c.get("/").text
  for txt in ["Gerar link/QR p/ cliente assinar (IDEIA CERT)","gerarLinkAssinatura","verStatusAssinatura"]:
   assert txt in page2,txt
+
+def test_consulta_processual_estado_varredura():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ item=lambda num,trib,classe,orgao,texto="intime-se": {"numero_processo":num,"numeroprocessocommascara":num,"siglaTribunal":trib,"nomeClasse":classe,"nomeOrgao":orgao,"data_disponibilizacao":"2026-12-20","tipoComunicacao":"Intimação","texto":texto,"destinatarios":[{"nome":"MARIA DAS DORES SILVA","polo":"P"}]}
+ djen={"count":3,"items":[
+  item("00000060020248100001","TJMA","Ação Penal - Procedimento Ordinário","1ª Vara Criminal de São Luís","expedido mandado de prisão preventiva"),
+  item("00000070020248100002","TJMA","Procedimento Comum Cível","2ª Vara Cível de São Luís"),
+  item("00000080020248260001","TJSP","Procedimento Comum Cível","3ª Vara Cível de São Paulo")]}
+ # aba nova: nome + CPF + estado selecionado (MA), varredura nacional inclusa
+ j=c.post("/api/consulta-processual",json={"documento":"52998224725","nome":"Maria das Dores Silva","estado":"MA","djen":djen,"datajud":{}},headers=h)
+ assert j.status_code==200,j.text
+ d=j.json();x=d["externo"];v=x["varredura"]
+ assert x["estado_selecionado"]=="MA" and v["processos_no_estado"]==2 and v["processos_nacional"]==3
+ assert v["civel"]==2 and v["criminal"]==1 and v["por_uf"]["MA"]==2 and v["por_uf"]["SP"]==1
+ # estado selecionado vem primeiro, com UF e área da vara classificados
+ assert x["processos"][0]["uf"]=="MA" and x["processos"][0]["no_estado_selecionado"]
+ areas={pr["numero_cnj"]:pr["area_vara"] for pr in x["processos"]}
+ assert areas["00000060020248100001"]=="Criminal" and areas["00000070020248100002"]=="Cível"
+ assert d["resumo"]["mandados_publicacoes"]==1  # alerta de mandado
+ assert d["pasta_consulta"]["estado_selecionado"]=="MA" and d["pasta_consulta"]["varredura"]["processos_no_estado"]==2
+ # só pelo nome, sem CPF, também consulta; sem nome e sem CPF recusa
+ assert c.post("/api/consulta-processual",json={"nome":"Maria das Dores Silva","estado":"","djen":djen,"datajud":{}},headers=h).status_code==200
+ assert c.post("/api/consulta-processual",json={"nome":"","documento":""},headers=h).status_code==400
+ page=c.get("/").text
+ for txt in ["CONSULTA PROCESSUAL","consulta_processual","Estado da consulta","consultarProcessual","Gerar PDF","Enviar pelo WhatsApp","🖨️ Imprimir","imprimirConsultaProcessual","whatsappConsultaProcessual","Varredura","todas as varas (cíveis, criminais"]:
+  assert txt in page,txt

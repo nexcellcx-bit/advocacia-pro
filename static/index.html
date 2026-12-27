@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.7.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.8.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -70,7 +70,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 <button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">OK — enviar</button></section>
 <script>
 let tok=localStorage.getItem('adv_tok')||'',mod='dashboard',cache={},editId=null,procAtual=null,abaProc='resumo';
-const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
+const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],['clientes','👥 Clientes'],['consulta_processual','🔎 CONSULTA PROCESSUAL'],['atendimentos','🤝 Atendimentos'],['agenda','📅 Agenda e prazos'],['publicacoes','📰 Publicações e intimações'],['ia','🤖 Inteligência artificial'],['documentos','📄 Documentos'],['calculadoras','🧮 Calculadoras jurídicas'],['financeiro','💰 Financeiro'],['whatsapp','💬 WhatsApp'],['usuarios','👨‍⚖️ Equipe'],['advogados','⚖️ Advogados / OAB'],['certificados','🔐 Certificados'],['execucao_penal','⛓️ Execução penal'],['modelos','📚 Biblioteca de modelos'],['relatorios','📊 Relatórios'],['integracoes','⚙️ Configurações'],['suporte','🛟 Suporte']];
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
@@ -83,7 +83,7 @@ if(d.length<=2)return d?'('+d:'';if(d.length<=6)return '('+d.slice(0,2)+') '+d.s
 return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7)};
 document.addEventListener('input',e=>{let id=(e.target.id||'').toLowerCase(),ph=(e.target.placeholder||'').toLowerCase();
 if(/whats|telefone|celular|fone/.test(id+' '+ph))e.target.value=mascaraTel(e.target.value);
-if(id=='f_documento'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
+if(id=='f_documento'||id=='cp_documento'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
 e.target.value=d.length<=11?d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')
 :d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2')}
 if(id=='f_numero_cnj'||id=='f_processo')e.target.value=mascaraCnj(e.target.value);
@@ -179,6 +179,14 @@ conteudo.innerHTML=`<div class="grid">${cards.map(c=>`<div class="card click" on
 <div class="card"><h3>📅 Agenda de hoje</h3>${d.compromissos_hoje.map(x=>`<p>${esc(x.hora||'')} — ${esc(x.titulo)}</p>`).join('')||'Sem compromissos hoje.'}
 <h3>⏰ Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>${dbr(x.data)} — ${esc(x.titulo)}</p>`).join('')||'Nenhum prazo cadastrado.'}
 <h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${esc(k)} <span style="display:inline-block;background:var(--gold);height:14px;width:${Math.min(v*30,300)}px"></span> ${v}</p>`).join('')||'Sem processos.'}</div>`;statusPush();return}
+if(m=='consulta_processual'){conteudo.innerHTML=`<div class="card"><h3>🔎 CONSULTA PROCESSUAL</h3>
+<p class="mut">Varredura <b>nacional</b> nas fontes oficiais (<b>DJEN/CNJ</b> publicações de TJ, TRF, TRT, STJ e demais tribunais + <b>DataJud/CNJ</b> capa e movimentações), igual à consulta do cadastro do cliente. Selecione o <b>estado</b> para destacar e aprofundar a varredura nele — todas as varas: <b>cíveis, criminais</b> e demais áreas — sem deixar de mostrar o restante do país. Alerta de <b>mandado de prisão</b> em vermelho.</p>
+<div class="grid"><div><label style="display:block;margin:8px 0"><b>Nome completo</b><input id="cp_nome" placeholder="Ex.: Maria da Silva"></label></div>
+<div><label style="display:block;margin:8px 0"><b>CPF / CNPJ</b><input id="cp_documento" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label></div></div>
+<label style="display:block;margin:8px 0"><b>Estado da consulta</b><select id="cp_estado"><option value="">🇧🇷 Nacional — todos os estados</option>${ESTADOS_BR.map(e=>`<option value="${e[0]}">${e[0]} — ${e[1]}</option>`).join('')}</select></label>
+<button type="button" id="btnConsultaProcessual" class="gold" onclick="consultarProcessual(this)" style="width:100%">🔎 Consultar processos</button>
+<div id="consultaProcessualOut"></div>
+<p class="mut">O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais): a descoberta é pelo <b>nome completo</b> nas publicações dos últimos 2 anos e o CPF/CNPJ ajuda a conferir. Ausência de publicação não prova que não existe processo. Tudo fica guardado na pasta de consulta.</p></div>`;return}
 if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho com revisão</h3>
 <p class="mut">Provedor externo de IA: só com credencial oficial configurada em Configurações. Sem isso, rascunho local estruturado, sem jurisprudência inventada.</p>
 <input id="iaTipo" placeholder="Tipo (petição, contestação, recurso, contrato, resumo)"><input id="iaAssunto" placeholder="Assunto">
@@ -475,17 +483,26 @@ let movs='<h5 style="margin:14px 0 4px">🕘 Movimentações (DataJud)'+(pr.tota
 let pubs='<h5 style="margin:14px 0 4px">📰 Publicações oficiais (DJEN) — '+pr.publicacoes+' no período</h5>'+
 ((pr.detalhes_publicacoes&&pr.detalhes_publicacoes.length)?pr.detalhes_publicacoes.map(p=>'<details style="margin:6px 0"><summary><b>'+esc(dbr(p.data))+'</b> — '+esc(p.tipo||'Publicação')+(p.orgao?' · '+esc(p.orgao):'')+'</summary><p class="mut" style="white-space:pre-wrap">'+esc(p.texto||'Texto não retornado pela fonte.')+'</p></details>').join(''):'<p class="mut">Sem detalhe de publicação retornado.</p>');
 return capa+partes+movs+pubs}
-async function consultarDocumento(btn){btn=btn||document.getElementById('btnConsultarDoc');if(btn&&btn.disabled)return;let doc=document.getElementById('f_documento').value;
-let nome=(document.getElementById('f_nome')||{}).value||'';
-if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
-if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<span class="bolinha" aria-hidden="true"></span>Consultando…'}consultaDocOut.innerHTML='<p class="mut" role="status" aria-live="polite"><span class="bolinha grande" aria-hidden="true"></span><b>Consultando…</b> DJEN/CNJ pelo seu aparelho e DataJud nos tribunais — pode levar alguns segundos.</p>';
-try{let djen=null;
+const ESTADOS_BR=[['AC','Acre'],['AL','Alagoas'],['AP','Amapá'],['AM','Amazonas'],['BA','Bahia'],['CE','Ceará'],['DF','Distrito Federal'],['ES','Espírito Santo'],['GO','Goiás'],['MA','Maranhão'],['MT','Mato Grosso'],['MS','Mato Grosso do Sul'],['MG','Minas Gerais'],['PA','Pará'],['PB','Paraíba'],['PR','Paraná'],['PE','Pernambuco'],['PI','Piauí'],['RJ','Rio de Janeiro'],['RN','Rio Grande do Norte'],['RS','Rio Grande do Sul'],['RO','Rondônia'],['RR','Roraima'],['SC','Santa Catarina'],['SP','São Paulo'],['SE','Sergipe'],['TO','Tocantins']];
+function caixaMandado(x,r){
+if(x.mandados_publicacoes.length||r.mandados_registrados)return '<div role="alert" style="background:#b00020;color:#fff;border:3px solid #7f0000;border-radius:12px;padding:16px;margin:14px 0;font-size:1.08rem;line-height:1.45"><div style="font-size:1.3rem;font-weight:900">🚨 MANDADO DE PRISÃO — ATENÇÃO</div><b>Há indicação de mandado de prisão nesta consulta.</b>'+(x.mandados_publicacoes.length?'<br>Publicação oficial: '+x.mandados_publicacoes.map(m=>esc(m.numero_cnj)+' ('+esc(m.tribunal)+' · '+esc(m.data)+')').join('; '):'')+(r.mandados_registrados?'<br>Registro interno do escritório: <b>'+r.mandados_registrados+'</b> mandado(s) registrado(s).':'')+'<br><span style="font-size:.92rem">Confira a publicação/processo e a situação atual antes de qualquer decisão.</span></div>';
+return '<div style="background:#e8f5e9;color:#146c2e;border:2px solid #2e7d32;border-radius:12px;padding:16px;margin:14px 0;line-height:1.45"><div style="font-size:1.15rem;font-weight:900">✅ MANDADO DE PRISÃO: NENHUM ENCONTRADO</div>Nenhuma publicação de mandado de prisão encontrada no período consultado.</div>'}
+async function buscarFontesOficiais(nome,doc,estado){
+let djen=null;
 try{let fim=new Date(),ini=new Date(Date.now()-730*864e5),fmt=x=>x.toISOString().slice(0,10);
-let q=new URLSearchParams({itensPorPagina:100,pagina:1,dataDisponibilizacaoInicio:fmt(ini),dataDisponibilizacaoFim:fmt(fim)});
-if(nome.trim().length>=5)q.set('nomeParte',nome.trim());else{let dg=doc.replace(/\D/g,'');q.set('texto',dg.length==11?dg.slice(0,3)+'.'+dg.slice(3,6)+'.'+dg.slice(6,9)+'-'+dg.slice(9):dg)}
-let ctl=new AbortController();setTimeout(()=>ctl.abort(),25000);
-let rd=await fetch('https://comunicaapi.pje.jus.br/api/v1/comunicacao?'+q,{signal:ctl.signal,headers:{Accept:'application/json'}});
-if(rd.ok)djen=await rd.json()}catch(e){}
+let base={itensPorPagina:100,pagina:1,dataDisponibilizacaoInicio:fmt(ini),dataDisponibilizacaoFim:fmt(fim)};
+if(nome.trim().length>=5)base.nomeParte=nome.trim();
+else{let dg=doc.replace(/\D/g,'');base.texto=dg.length==11?dg.slice(0,3)+'.'+dg.slice(3,6)+'.'+dg.slice(6,9)+'-'+dg.slice(9):dg}
+let buscarDjen=async(extra)=>{let ctl=new AbortController();setTimeout(()=>ctl.abort(),25000);
+let rd=await fetch('https://comunicaapi.pje.jus.br/api/v1/comunicacao?'+new URLSearchParams({...base,...extra}),{signal:ctl.signal,headers:{Accept:'application/json'}});
+return rd.ok?await rd.json():null};
+djen=await buscarDjen({});
+if(estado){try{let dEstado=await buscarDjen({siglaTribunal:'TJ'+estado});
+if(dEstado&&dEstado.items&&dEstado.items.length){
+let vistos=new Set((djen&&djen.items||[]).map(it=>[it.numero_processo,it.data_disponibilizacao,String(it.texto||'').slice(0,80)].join('|')));
+let novos=dEstado.items.filter(it=>!vistos.has([it.numero_processo,it.data_disponibilizacao,String(it.texto||'').slice(0,80)].join('|')));
+if(novos.length)djen={count:((djen&&djen.count)||0)+novos.length,items:[...((djen&&djen.items)||[]),...novos]}}}catch(e){}}
+}catch(e){}
 let datajud=null;
 if(djen&&djen.items&&djen.items.length){datajud={};
 let nums=[...new Map(djen.items.map(it=>[String(it.numero_processo||'').replace(/\D/g,''),it.siglaTribunal])).entries()].filter(([n])=>n.length==20).slice(0,12);
@@ -505,14 +522,129 @@ total_movimentos:(x.movimentos||[]).length,
 movimentos:(x.movimentos||[]).slice().sort((a,b)=>String(b.dataHora).localeCompare(String(a.dataHora))).slice(0,30).map(m=>({nome:m.nome||'',data:m.dataHora||'',
 complementos:(m.complementosTabelados||[]).slice(0,4).map(cp=>[cp.descricao||cp.nome,cp.valor].filter(Boolean).join(': ')).filter(Boolean)}))};
 }catch(e){}}))}
-let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});
+return{djen,datajud}}
+function cartaoProcessoConsulta(pr,i){
+return '<div class="card" style="margin:10px 0"><p style="margin:0">⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+(pr.uf?' ('+esc(pr.uf)+')':'')+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · <b>'+esc(pr.area_vara)+'</b>':'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?' · última movimentação: '+esc(dbr(pr.movimentos[0].data))+' '+esc(pr.movimentos[0].nome):'')+'</span></p><button type="button" class="gold sm" style="margin-top:8px" onclick="alternarDetalheProc('+i+',this)">🔎 Detalhar processo</button><div id="detProc'+i+'" style="display:none;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">'+detalheProcesso(pr)+'</div></div>'}
+const ICONE_WHATSAPP='<svg width="18" height="18" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true" style="vertical-align:-3px"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3z"/></svg>';
+function botoesConsulta(){return '<p class="noprint"><button type="button" class="gold" onclick="imprimirConsultaProcessual()">📄 Gerar PDF</button> '+
+'<button type="button" onclick="whatsappConsultaProcessual()">'+ICONE_WHATSAPP+' Enviar pelo WhatsApp</button> '+
+'<button type="button" class="ghost" onclick="imprimirConsultaProcessual()">🖨️ Imprimir</button></p>'}
+async function consultarProcessual(btn){btn=btn||document.getElementById('btnConsultaProcessual');if(btn&&btn.disabled)return;
+let nome=document.getElementById('cp_nome').value,doc=document.getElementById('cp_documento').value,estado=document.getElementById('cp_estado').value;
+if(nome.trim().length<5&&!docValido(doc))return alert('Informe o nome completo ou um CPF/CNPJ válido para consultar.');
+if(doc.trim()&&!docValido(doc))return alert('CPF/CNPJ inválido. Confira os números antes de consultar.');
+let out=document.getElementById('consultaProcessualOut');
+if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<span class="bolinha" aria-hidden="true"></span>Consultando…'}
+out.innerHTML='<p class="mut" role="status" aria-live="polite"><span class="bolinha grande" aria-hidden="true"></span><b>Consultando…</b> varredura nacional DJEN/CNJ'+(estado?' com destaque para '+esc(estado):'')+' e DataJud nos tribunais — pode levar alguns segundos.</p>';
+try{let fontes=await buscarFontesOficiais(nome,doc,estado);
+let d=await api('/api/consulta-processual','POST',{documento:doc,nome:nome,estado:estado,djen:fontes.djen,datajud:fontes.datajud});
+window._ultimaConsulta={d:d,doc:doc,nome:nome,estado:estado};
+let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]},v=x.varredura||{};
+let doEstado=x.processos.filter(pr=>pr.no_estado_selecionado),outros=x.processos.filter(pr=>!pr.no_estado_selecionado);
+let idx=0;let cartoes=lista=>lista.map(pr=>cartaoProcessoConsulta(pr,idx++)).join('');
+out.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta processual nacional${estado?' — estado selecionado: '+esc(estado)+' ('+esc(v.estado_nome||'')+')':''}</h4>
+<p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}${doc?' · documento: <b>'+esc(doc)+'</b>':''}</p>
+<p><b>🗺️ Varredura:</b> ${estado?'<b>'+(v.processos_no_estado||0)+'</b> processo(s) em <b>'+esc(estado)+'</b> · ':''}<b>${v.processos_nacional??x.processos.length}</b> no Brasil · ⚖️ Cível: <b>${v.civel||0}</b> · ⛓️ Criminal/execução penal: <b>${v.criminal||0}</b>${v.por_area&&Object.keys(v.por_area).length?' · '+Object.entries(v.por_area).map(([k,q])=>esc(k)+': <b>'+q+'</b>').join(' · '):''}${v.por_uf&&Object.keys(v.por_uf).length?'<br><span class="mut">Por estado/tribunal: '+Object.entries(v.por_uf).map(([k,q])=>esc(k)+' ('+q+')').join(' · ')+'</span>':''}</p>
+${caixaMandado(x,r)}
+${botoesConsulta()}
+${estado?'<h4>📍 Processos em '+esc(estado)+' — todas as varas (cíveis, criminais e demais)</h4>'+(cartoes(doEstado)||'<p>Nenhum processo encontrado em '+esc(estado)+' no período — veja a varredura nacional abaixo.</p>')+'<h4>🇧🇷 Demais estados (varredura nacional)</h4>'+(cartoes(outros)||'<p>Nenhum processo nos demais estados no período.</p>'):cartoes(x.processos)||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
+<details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
+<p class="mut">${esc(d.aviso)}</p>
+<hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado.':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
+${botoesConsulta()}
+</div>`;out.scrollIntoView({behavior:'smooth'});
+}catch(e){out.innerHTML='';alert(e.message)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML='🔎 Consultar processos'}}}
+function textoResumoConsulta(){let u=window._ultimaConsulta;if(!u)return null;let d=u.d,x=d.externo||{},v=x.varredura||{};
+let linhas=['🔎 CONSULTA PROCESSUAL — ADVOCACIA PRO (IDEIA TECNOLOGIA)',
+'Nome: '+(x.nome_buscado||u.nome||'-')+(u.doc?' · CPF/CNPJ: '+u.doc:'')+(u.estado?' · Estado selecionado: '+u.estado:' · Varredura nacional'),
+'Processos encontrados: '+x.processos.length+' · Publicações (2 anos): '+(x.publicacoes_total||0),
+'Varredura: '+(u.estado?(v.processos_no_estado||0)+' em '+u.estado+' · ':'')+(v.processos_nacional??x.processos.length)+' no Brasil · Cível: '+(v.civel||0)+' · Criminal/execução penal: '+(v.criminal||0),
+(x.mandados_publicacoes&&x.mandados_publicacoes.length)||d.resumo.mandados_registrados?'🚨 MANDADO DE PRISÃO — ATENÇÃO: há indicação nesta consulta. Conferir a situação atual.':'✅ MANDADO DE PRISÃO: nenhum encontrado no período consultado.',''];
+x.processos.slice(0,15).forEach(pr=>linhas.push('⚖️ '+(pr.numero_formatado||pr.numero_cnj)+' — '+pr.tribunal+(pr.uf?' ('+pr.uf+')':'')+' · '+(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · '+pr.area_vara:'')+(pr.orgao_julgador?' · '+pr.orgao_julgador:'')+' · última publicação '+(dbr(pr.ultima_publicacao)||'-')));
+linhas.push('','Fontes oficiais DJEN/CNJ + DataJud/CNJ. Ausência de publicação não prova que não existe processo.');
+return linhas.join('\n')}
+function whatsappConsultaProcessual(){let t=textoResumoConsulta();if(!t)return alert('Faça a consulta primeiro.');
+window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
+function imprimirConsultaProcessual(){let u=window._ultimaConsulta;if(!u)return alert('Faça a consulta primeiro.');
+let d=u.d,x=d.externo||{},v=x.varredura||{},r=d.resumo;
+let w=window.open('','_blank');if(!w)return alert('O navegador bloqueou a janela de impressão. Permita pop-ups e toque de novo.');
+let procHtml=x.processos.map(pr=>'<div class="proc"><b>⚖️ '+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+(pr.uf?' ('+esc(pr.uf)+')':'')+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · <b>'+esc(pr.area_vara)+'</b>':'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">Última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)</span>'+detalheProcesso(pr)+'</div>').join('')||'<p>Nenhum processo encontrado no período.</p>';
+w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>ADVOCACIA PRO — Consulta processual</title>'+
+'<style>@page{size:A4;margin:1.8cm}body{font-family:Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}'+
+'.cab{text-align:center;border-bottom:2px solid #b8860b;padding-bottom:8px;margin-bottom:16px}.cab b{font-size:16pt;color:#0a1f44}.cab span{display:block;font-size:10pt;color:#555}'+
+'.proc{border:1px solid #ccc;border-radius:8px;padding:10px;margin:10px 0;page-break-inside:avoid}.mut{color:#555}h5{margin:10px 0 4px}</style></head><body>'+
+'<div class="cab"><b>ADVOCACIA PRO</b><span>IDEIA TECNOLOGIA · Inteligência jurídica. Gestão sem complicação.</span></div>'+
+'<h2>🔎 Consulta processual'+(u.estado?' — estado selecionado: '+esc(u.estado):' — varredura nacional')+'</h2>'+
+'<p><b>Nome:</b> '+esc(x.nome_buscado||u.nome||'-')+(u.doc?' · <b>CPF/CNPJ:</b> '+esc(u.doc):'')+'<br>'+
+'<b>Processos encontrados:</b> '+x.processos.length+' · <b>Publicações (últimos 2 anos):</b> '+(x.publicacoes_total||0)+'<br>'+
+'<b>Varredura:</b> '+(u.estado?(v.processos_no_estado||0)+' em '+esc(u.estado)+' · ':'')+(v.processos_nacional??x.processos.length)+' no Brasil · Cível: '+(v.civel||0)+' · Criminal/execução penal: '+(v.criminal||0)+'</p>'+
+caixaMandado(x,r)+procHtml+
+'<h4>Fontes consultadas</h4>'+x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')+
+'<p class="mut">'+esc(d.aviso)+'</p></body></html>');
+w.document.close();w.focus();setTimeout(()=>w.print(),400)}
+async function consultarDocumento(btn){btn=btn||document.getElementById('btnConsultarDoc');if(btn&&btn.disabled)return;let doc=document.getElementById('f_documento').value;
+let nome=(document.getElementById('f_nome')||{}).value||'';
+if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
+if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<span class="bolinha" aria-hidden="true"></span>Consultando…'}consultaDocOut.innerHTML='<p class="mut" role="status" aria-live="polite"><span class="bolinha grande" aria-hidden="true"></span><b>Consultando…</b> DJEN/CNJ pelo seu aparelho e DataJud nos tribunais — pode levar alguns segundos.</p>';
+try{let fontes=await buscarFontesOficiais(nome,doc,'');let djen=fontes.djen,datajud=fontes.datajud;
+let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});window._ultimaConsulta={d:d,doc:doc,nome:nome,estado:''};
 let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
 let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
 <p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
 ${preenchidos.length?'<p style="color:#146c2e"><b>✅ Cadastro preenchido parcialmente:</b> '+preenchidos.map(k=>esc(rotulo[k]||k)).join(', ')+'. Confira e complete o restante — nada do que você digitou foi apagado.</p>':''}
-${(x.mandados_publicacoes.length||r.mandados_registrados)?'<div role="alert" style="background:#b00020;color:#fff;border:3px solid #7f0000;border-radius:12px;padding:16px;margin:14px 0;font-size:1.08rem;line-height:1.45"><div style="font-size:1.3rem;font-weight:900">🚨 MANDADO DE PRISÃO — ATENÇÃO</div><b>Há indicação de mandado de prisão nesta consulta.</b>'+(x.mandados_publicacoes.length?'<br>Publicação oficial: '+x.mandados_publicacoes.map(m=>esc(m.numero_cnj)+' ('+esc(m.tribunal)+' · '+esc(m.data)+')').join('; '):'')+(r.mandados_registrados?'<br>Registro interno do escritório: <b>'+r.mandados_registrados+'</b> mandado(s) registrado(s).':'')+'<br><span style="font-size:.92rem">Confira a publicação/processo e a situação atual antes de qualquer decisão.</span></div>':'<div style="background:#e8f5e9;color:#146c2e;border:2px solid #2e7d32;border-radius:12px;padding:16px;margin:14px 0;line-height:1.45"><div style="font-size:1.15rem;font-weight:900">✅ MANDADO DE PRISÃO: NENHUM ENCONTRADO</div>Nenhuma publicação de mandado de prisão encontrada no período consultado.</div>'}
+${caixaMandado(x,r)}
+${botoesConsulta()}
+${x.processos.map((pr,i)=>cartaoProcessoConsulta(pr,i)).join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
+<details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
+<p class="mut">${esc(d.aviso)}</p>
+<hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado.':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
+${botoesConsulta()}
+</div>`;out.scrollIntoView({behavior:'smooth'});
+}catch(e){out.innerHTML='';alert(e.message)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML='🔎 Consultar processos'}}}
+function textoResumoConsulta(){let u=window._ultimaConsulta;if(!u)return null;let d=u.d,x=d.externo||{},v=x.varredura||{};
+let linhas=['🔎 CONSULTA PROCESSUAL — ADVOCACIA PRO (IDEIA TECNOLOGIA)',
+'Nome: '+(x.nome_buscado||u.nome||'-')+(u.doc?' · CPF/CNPJ: '+u.doc:'')+(u.estado?' · Estado selecionado: '+u.estado:' · Varredura nacional'),
+'Processos encontrados: '+x.processos.length+' · Publicações (2 anos): '+(x.publicacoes_total||0),
+'Varredura: '+(u.estado?(v.processos_no_estado||0)+' em '+u.estado+' · ':'')+(v.processos_nacional??x.processos.length)+' no Brasil · Cível: '+(v.civel||0)+' · Criminal/execução penal: '+(v.criminal||0),
+(x.mandados_publicacoes&&x.mandados_publicacoes.length)||d.resumo.mandados_registrados?'🚨 MANDADO DE PRISÃO — ATENÇÃO: há indicação nesta consulta. Conferir a situação atual.':'✅ MANDADO DE PRISÃO: nenhum encontrado no período consultado.',''];
+x.processos.slice(0,15).forEach(pr=>linhas.push('⚖️ '+(pr.numero_formatado||pr.numero_cnj)+' — '+pr.tribunal+(pr.uf?' ('+pr.uf+')':'')+' · '+(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · '+pr.area_vara:'')+(pr.orgao_julgador?' · '+pr.orgao_julgador:'')+' · última publicação '+(dbr(pr.ultima_publicacao)||'-')));
+linhas.push('','Fontes oficiais DJEN/CNJ + DataJud/CNJ. Ausência de publicação não prova que não existe processo.');
+return linhas.join('\n')}
+function whatsappConsultaProcessual(){let t=textoResumoConsulta();if(!t)return alert('Faça a consulta primeiro.');
+window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank')}
+function imprimirConsultaProcessual(){let u=window._ultimaConsulta;if(!u)return alert('Faça a consulta primeiro.');
+let d=u.d,x=d.externo||{},v=x.varredura||{},r=d.resumo;
+let w=window.open('','_blank');if(!w)return alert('O navegador bloqueou a janela de impressão. Permita pop-ups e toque de novo.');
+let procHtml=x.processos.map(pr=>'<div class="proc"><b>⚖️ '+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+(pr.uf?' ('+esc(pr.uf)+')':'')+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · <b>'+esc(pr.area_vara)+'</b>':'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">Última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)</span>'+detalheProcesso(pr)+'</div>').join('')||'<p>Nenhum processo encontrado no período.</p>';
+w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>ADVOCACIA PRO — Consulta processual</title>'+
+'<style>@page{size:A4;margin:1.8cm}body{font-family:Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111}'+
+'.cab{text-align:center;border-bottom:2px solid #b8860b;padding-bottom:8px;margin-bottom:16px}.cab b{font-size:16pt;color:#0a1f44}.cab span{display:block;font-size:10pt;color:#555}'+
+'.proc{border:1px solid #ccc;border-radius:8px;padding:10px;margin:10px 0;page-break-inside:avoid}.mut{color:#555}h5{margin:10px 0 4px}</style></head><body>'+
+'<div class="cab"><b>ADVOCACIA PRO</b><span>IDEIA TECNOLOGIA · Inteligência jurídica. Gestão sem complicação.</span></div>'+
+'<h2>🔎 Consulta processual'+(u.estado?' — estado selecionado: '+esc(u.estado):' — varredura nacional')+'</h2>'+
+'<p><b>Nome:</b> '+esc(x.nome_buscado||u.nome||'-')+(u.doc?' · <b>CPF/CNPJ:</b> '+esc(u.doc):'')+'<br>'+
+'<b>Processos encontrados:</b> '+x.processos.length+' · <b>Publicações (últimos 2 anos):</b> '+(x.publicacoes_total||0)+'<br>'+
+'<b>Varredura:</b> '+(u.estado?(v.processos_no_estado||0)+' em '+esc(u.estado)+' · ':'')+(v.processos_nacional??x.processos.length)+' no Brasil · Cível: '+(v.civel||0)+' · Criminal/execução penal: '+(v.criminal||0)+'</p>'+
+caixaMandado(x,r)+procHtml+
+'<h4>Fontes consultadas</h4>'+x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')+
+'<p class="mut">'+esc(d.aviso)+'</p></body></html>');
+w.document.close();w.focus();setTimeout(()=>w.print(),400)}
+async function consultarDocumento(btn){btn=btn||document.getElementById('btnConsultarDoc');if(btn&&btn.disabled)return;let doc=document.getElementById('f_documento').value;
+let nome=(document.getElementById('f_nome')||{}).value||'';
+if(!docValido(doc))return alert('Digite um CPF/CNPJ válido para consultar.');
+if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<span class="bolinha" aria-hidden="true"></span>Consultando…'}consultaDocOut.innerHTML='<p class="mut" role="status" aria-live="polite"><span class="bolinha grande" aria-hidden="true"></span><b>Consultando…</b> DJEN/CNJ pelo seu aparelho e DataJud nos tribunais — pode levar alguns segundos.</p>';
+try{let fontes=await buscarFontesOficiais(nome,doc,'');let djen=fontes.djen,datajud=fontes.datajud;
+let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});window._ultimaConsulta={d:d,doc:doc,nome:nome,estado:''};
+let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
+let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
+let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
+consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
+<p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
+${preenchidos.length?'<p style="color:#146c2e"><b>✅ Cadastro preenchido parcialmente:</b> '+preenchidos.map(k=>esc(rotulo[k]||k)).join(', ')+'. Confira e complete o restante — nada do que você digitou foi apagado.</p>':''}
+${caixaMandado(x,r)}
+${botoesConsulta()}
 ${x.processos.map((pr,i)=>'<div class="card" style="margin:10px 0"><p style="margin:0">⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?' · última movimentação: '+esc(dbr(pr.movimentos[0].data))+' '+esc(pr.movimentos[0].nome):'')+'</span></p><button type="button" class="gold sm" style="margin-top:8px" onclick="alternarDetalheProc('+i+',this)">🔎 Detalhar processo</button><div id="detProc'+i+'" style="display:none;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">'+detalheProcesso(pr)+'</div></div>').join('')||'<p>Nenhum processo encontrado nas publicações oficiais para esse nome/documento no período.</p>'}
 <details open><summary>Fontes consultadas e status real</summary>${x.fontes.map(f=>'<p>'+esc(f.fonte)+': '+esc(f.status)+'</p>').join('')}</details>
 <p class="mut">${esc(d.aviso)}</p>

@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.7.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.8.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -813,7 +813,30 @@ def _nome_djen(it):
 def _nome_bonito(n):
  peq={"de","da","do","das","dos","e"}
  return " ".join(w.lower() if w.lower() in peq and i else w.capitalize() for i,w in enumerate(re.sub(r"\s+"," ",str(n)).strip().split()))
-def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
+UF_NOMES={"AC":"Acre","AL":"Alagoas","AP":"Amapá","AM":"Amazonas","BA":"Bahia","CE":"Ceará","DF":"Distrito Federal","ES":"Espírito Santo","GO":"Goiás","MA":"Maranhão","MT":"Mato Grosso","MS":"Mato Grosso do Sul","MG":"Minas Gerais","PA":"Pará","PB":"Paraíba","PR":"Paraná","PE":"Pernambuco","PI":"Piauí","RJ":"Rio de Janeiro","RN":"Rio Grande do Norte","RS":"Rio Grande do Sul","RO":"Rondônia","RR":"Roraima","SC":"Santa Catarina","SP":"São Paulo","SE":"Sergipe","TO":"Tocantins"}
+# código TR do número CNJ (segmento J=8, justiça estadual) -> UF
+_CNJ_TR_UF={"01":"AC","02":"AL","03":"AP","04":"AM","05":"BA","06":"CE","07":"DF","08":"ES","09":"GO","10":"MA","11":"MT","12":"MS","13":"MG","14":"PA","15":"PB","16":"PR","17":"PE","18":"PI","19":"RJ","20":"RN","21":"RS","22":"RO","23":"RR","24":"SC","25":"SE","26":"SP","27":"TO"}
+def _uf_processo(pr):
+ """UF do processo pelo tribunal (TJMA, TRT10...) ou pelo segmento do número CNJ. Nunca chuta."""
+ trib=str(pr.get("tribunal") or pr.get("tribunal_datajud") or "").upper()
+ m=re.match(r"TJ([A-Z]{2})$",trib)
+ if m and m.group(1) in UF_NOMES:return m.group(1)
+ num=re.sub(r"\D","",str(pr.get("numero_cnj") or ""))
+ if len(num)==20 and num[13]=="8":return _CNJ_TR_UF.get(num[14:16],"")
+ return ""
+def _area_vara(pr):
+ """Classifica a vara/área (cível, criminal...) pela classe e pelo órgão julgador retornados."""
+ t=" ".join(str(pr.get(k) or "") for k in ("classe_datajud","classe","orgao_julgador")).lower()
+ orgaos=" ".join(str(d.get("orgao") or "") for d in (pr.get("detalhes_publicacoes") or [])).lower();t+=" "+orgaos
+ if any(k in t for k in ("execução penal","execucao penal","vara de execuções","vara de execucoes")):return "Execução penal"
+ if any(k in t for k in ("criminal","penal","crime","júri","juri","violência doméstica","violencia domestica","inquérito","inquerito","habeas")):return "Criminal"
+ if any(k in t for k in ("trabalh","trt")):return "Trabalhista"
+ if any(k in t for k in ("família","familia","sucessões","sucessoes","órfãos","orfaos")):return "Família e sucessões"
+ if any(k in t for k in ("fazenda pública","fazenda publica","execução fiscal","execucao fiscal","tributár","tributar")):return "Fazenda pública / fiscal"
+ if any(k in t for k in ("juizado","jec","jecrim")):return "Juizado especial"
+ if any(k in t for k in ("cível","civel","procedimento comum","indeniza","cobrança","cobranca","cumprimento de sentença","cumprimento de sentenca","execução de título","execucao de titulo","monitória","monitoria","usucapião","usucapiao","despejo")):return "Cível"
+ return "Outra área (conferir na capa)"
+def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None,estado=""):
  """Consulta real nas fontes oficiais publicas. Nunca inventa: cada fonte volta com status/erro."""
  fontes=[];processos={};preench={};pubs_total=0;mandados_pub=[];nomes_djen=defaultdict(int)
  nome_busca=(nome or "").strip()
@@ -833,7 +856,7 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
  fim=_date.today();ini=fim-timedelta(days=730)
  params={"itensPorPagina":100,"pagina":1,"dataDisponibilizacaoInicio":ini.isoformat(),"dataDisponibilizacaoFim":fim.isoformat()}
  if len(nome_busca)>=5:params["nomeParte"]=nome_busca
- else:params["texto"]=f"{doc[:3]}.{doc[3:6]}.{doc[6:9]}-{doc[9:]}" if len(doc)==11 else doc
+ elif doc:params["texto"]=f"{doc[:3]}.{doc[3:6]}.{doc[6:9]}-{doc[9:]}" if len(doc)==11 else doc
  try:
   # O DJEN bloqueia servidores fora do Brasil (403): o navegador do advogado (IP brasileiro)
   # consulta direto e envia as publicacoes; sem isso, o servidor tenta e mostra o erro real.
@@ -898,10 +921,26 @@ def consulta_externa(doc,nome,djen_cliente=None,datajud_cliente=None):
  else:
   fontes.append({"fonte":"DataJud/CNJ — capa e movimentações","status":"aguardando número de processo (o DataJud não busca por CPF/CNPJ nem por nome — só pelo número CNJ)"})
  fontes.append({"fonte":"STF","status":"sem índice público no DataJud/DJEN — consulta própria no portal do STF"})
- return {"nome_buscado":nome_busca,"nome_extraido":nome_extraido if 'nome_extraido' in locals() else "","candidatos_nome":candidatos_nome if 'candidatos_nome' in locals() else [],"fontes":fontes,"processos":sorted(processos.values(),key=lambda x:x["ultima_publicacao"],reverse=True),
+ estado=(estado or "").upper().strip()
+ if estado not in UF_NOMES:estado=""
+ for pr in processos.values():
+  pr["uf"]=_uf_processo(pr);pr["estado_nome"]=UF_NOMES.get(pr["uf"],"")
+  pr["area_vara"]=_area_vara(pr);pr["no_estado_selecionado"]=bool(estado and pr["uf"]==estado)
+ ordenados=sorted(processos.values(),key=lambda x:(0 if x["no_estado_selecionado"] else 1,x["ultima_publicacao"]),reverse=False)
+ ordenados=sorted(ordenados,key=lambda x:x["ultima_publicacao"],reverse=True)
+ ordenados=sorted(ordenados,key=lambda x:0 if x["no_estado_selecionado"] else 1)
+ por_uf={};por_area={}
+ for pr in ordenados:
+  por_uf[pr["uf"] or "sem UF identificada"]=por_uf.get(pr["uf"] or "sem UF identificada",0)+1
+  por_area[pr["area_vara"]]=por_area.get(pr["area_vara"],0)+1
+ varredura={"estado_selecionado":estado,"estado_nome":UF_NOMES.get(estado,""),
+  "processos_no_estado":sum(1 for pr in ordenados if pr["no_estado_selecionado"]),
+  "processos_nacional":len(ordenados),"por_uf":por_uf,"por_area":por_area,
+  "civel":por_area.get("Cível",0),"criminal":por_area.get("Criminal",0)+por_area.get("Execução penal",0)}
+ return {"estado_selecionado":estado,"varredura":varredura,"nome_buscado":nome_busca,"nome_extraido":nome_extraido if 'nome_extraido' in locals() else "","candidatos_nome":candidatos_nome if 'candidatos_nome' in locals() else [],"fontes":fontes,"processos":ordenados,
   "publicacoes_total":pubs_total,"mandados_publicacoes":mandados_pub,"preenchimento":preench,
   "aviso":"Consulta externa oficial: DJEN/CNJ descobre os processos pelo nome da parte e o DataJud/CNJ traz capa/movimentações pelo número. O CNJ não permite buscar por CPF/CNPJ (proteção de dados pessoais) — por isso o nome completo é necessário. Resultado é das publicações dos últimos 2 anos; ausência de publicação não prova que não existe processo."}
-class ConsultaDocIn(BaseModel):documento:str;nome:str="";djen:dict|None=None;datajud:dict|None=None
+class ConsultaDocIn(BaseModel):documento:str="";nome:str="";estado:str="";djen:dict|None=None;datajud:dict|None=None
 def _doc_valido(d):
  if len(d)==11:
   if len(set(d))==1:return False
@@ -926,13 +965,14 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
  e registros do escritorio como complemento. Nunca inventa resultado."""
  p=auth(authorization);check_module(p,"clientes");tid=tenant(p)
  doc=re.sub(r"\D","",b.documento or "")
- if not _doc_valido(doc):raise HTTPException(400,"CPF/CNPJ inválido. Confira os números antes de consultar.")
+ if doc and not _doc_valido(doc):raise HTTPException(400,"CPF/CNPJ inválido. Confira os números antes de consultar.")
+ if not doc and len((b.nome or "").strip())<5:raise HTTPException(400,"Informe o nome completo ou um CPF/CNPJ válido para consultar.")
  with Session() as s:
   rows=[rec(x) for x in s.query(Record).filter_by(tenant_id=tid).all()]
   def digits(v):return re.sub(r"\D","",str(v or ""))
   cliente=next((x for x in rows if x["module"]=="clientes" and digits(x.get("documento"))==doc),None)
   nome=(cliente or {}).get("nome","") or (b.nome or "").strip()
-  externo=consulta_externa(doc,nome,b.djen,b.datajud)
+  externo=consulta_externa(doc,nome,b.djen,b.datajud,b.estado)
   def ligado(x):
    return (cliente and str(x.get("cliente_id") or "")==str(cliente["id"])) or (nome and x.get("cliente")==nome) or digits(x.get("documento"))==doc or digits(x.get("cpf"))==doc or digits(x.get("cnpj"))==doc
   procs=[x for x in rows if x["module"]=="processos" and ligado(x)]
@@ -950,12 +990,12 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
    "mandados_registrados":len(mandados),"pendencias_financeiras":len(pendencias["financeiro_aberto"]),
    "prazos_vencidos":len(pendencias["prazos_vencidos"]),"execucoes_penais":len(rel["execucao_penal"])}
   pasta={"documento":doc,"tipo":"Pessoa jurídica" if len(doc)==14 else "Pessoa física","cliente_id":(cliente or {}).get("id"),
-   "cliente_nome":nome,"resumo":resumo,"processos":[x.get("numero_cnj") for x in procs],
+   "cliente_nome":nome,"estado_selecionado":externo.get("estado_selecionado",""),"varredura":externo.get("varredura",{}),"resumo":resumo,"processos":[x.get("numero_cnj") for x in procs],
    "consultado_em":now().isoformat(),"origem":"consulta externa oficial DJEN/DataJud/CNJ + registros do escritório",
    "processos_externos":[x["numero_cnj"] for x in externo["processos"]],"publicacoes_total":externo["publicacoes_total"],
    "nome_extraido_djen":externo.get("nome_extraido",""),"candidatos_nome":externo.get("candidatos_nome",[]),
    "detalhe_processos_externos":[{"numero":x.get("numero_formatado") or x["numero_cnj"],"tribunal":x.get("tribunal",""),"classe":x.get("classe_datajud") or x.get("classe",""),"ultima_publicacao":x.get("ultima_publicacao",""),
-   "orgao_julgador":x.get("orgao_julgador",""),"grau":x.get("grau",""),"assuntos":x.get("assuntos",[]),"data_ajuizamento":x.get("data_ajuizamento",""),
+   "orgao_julgador":x.get("orgao_julgador",""),"uf":x.get("uf",""),"area_vara":x.get("area_vara",""),"grau":x.get("grau",""),"assuntos":x.get("assuntos",[]),"data_ajuizamento":x.get("data_ajuizamento",""),
    "partes":x.get("partes",[]),"advogados":x.get("advogados",[]),"movimentos":(x.get("movimentos") or [])[:10],
    "publicacoes_detalhe":[{"data":p.get("data",""),"tipo":p.get("tipo",""),"orgao":p.get("orgao","")} for p in (x.get("detalhes_publicacoes") or [])]} for x in externo["processos"]]}
   reg=Record(tenant_id=tid,module="consultas",data=json.dumps(pasta,ensure_ascii=False));s.add(reg)
@@ -981,6 +1021,13 @@ def consultar_documento(b:ConsultaDocIn,authorization:str|None=Header(None)):
   return {"encontrado":bool(cliente),"preenchimento":preenchimento,"resumo":resumo,"processos":procs,"externo":externo,
    "mandados_registrados":mandados,"pendencias":pendencias,"pasta_consulta":pasta,"fontes_externas":fontes,
    "aviso":externo["aviso"]}
+
+@app.post("/api/consulta-processual")
+def consulta_processual(b:ConsultaDocIn,authorization:str|None=Header(None)):
+ """Aba CONSULTA PROCESSUAL: mesma consulta oficial do cadastro do cliente
+ (DJEN/CNJ nacional + DataJud), com estado selecionado em destaque na
+ varredura, classificação por vara/área e alerta de mandado de prisão."""
+ return consultar_documento(b,authorization)
 
 # ---- Push / notificações diárias (banco de informações) ----
 from zoneinfo import ZoneInfo
@@ -1464,7 +1511,7 @@ def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
  return {"versao":VERSAO,
- "verde":["consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "verde":["aba CONSULTA PROCESSUAL: varredura nacional DJEN/DataJud com estado selecionado, varas cível/criminal, mandado em vermelho, PDF/WhatsApp/imprimir","consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
  "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
  "vermelho":[]}
 @app.middleware("http")
