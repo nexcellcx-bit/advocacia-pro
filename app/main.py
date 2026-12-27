@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.6.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.7.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -22,7 +22,7 @@ SCHEMA=os.environ.get("DB_SCHEMA","advocacia_pro")
 args={"options":f"-csearch_path={SCHEMA}"} if DB.startswith("postgresql") else {"check_same_thread":False}
 engine=create_engine(DB,pool_pre_ping=True,connect_args=args);Session=sessionmaker(bind=engine);Base=declarative_base()
 SECRET=os.environ.get("SECRET_KEY","dev-advocacia-pro");FERNET=Fernet(base64.urlsafe_b64encode(hashlib.sha256(SECRET.encode()).digest()))
-MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas"}
+MODULES={"processos","clientes","agenda","financeiro","documentos","modelos","atendimentos","publicacoes","movimentacoes","calculos","whatsapp","suporte","anexos","tarefas","advogados","certificados","execucao_penal","contratos","consultas","assinaturas"}
 ROLES=["Administrador","Sócio","Advogado","Estagiário","Secretária","Financeiro","Cliente"]
 INTEGRACOES=["DataJud","PJe","eproc","Projudi","e-SAJ","DJEN","Domicílio Judicial Eletrônico","Diários Oficiais","STF","STJ","WhatsApp Business","Mercado Pago","Banco/Asaas","Google Calendar","ICP-Brasil"]
 def now():return datetime.now(timezone.utc)
@@ -731,7 +731,7 @@ CPF/CNPJ {doc} — OUTORGANTE
    {"titulo":f"Procuração — defesa criminal {b.processo}".strip(),"cliente":nome,"cliente_id":b.cliente_id,
     "processo":b.processo,"tipo":"procuração","conteudo":procuracao},ensure_ascii=False));s.add(rpro);s.flush()
   audit(s,p,"defesa criminal contratar",f"{nome} {b.processo}");s.commit()
-  return {"ok":True,"execucao_id":rex.id,"contrato_id":rcon.id,"procuracao_id":rpro.id,
+  return {"ok":True,"execucao_id":rex.id,"contrato_id":rcon.id,"procuracao_id":rpro.id,"cliente_id":b.cliente_id,
    "cliente":nome,"advogado":adv_nome,"contrato":contrato,"procuracao":procuracao,
    "aviso":"Contrato e procuração salvos na ficha do cliente. Revisão e assinatura do advogado responsável antes de protocolar."}
 @app.get("/api/clientes/{cid}/central")
@@ -1183,12 +1183,288 @@ def push_teste(b:PushEnvioIn,authorization:str|None=Header(None)):
   audit(s,p,"push teste",enviados);s.commit()
   return {"ok":True,"enviados":enviados,"detalhes":detalhes,"titulo":titulo,"corpo":corpo}
 
+# ---- IDEIA CERT no Advocacia: link/QR p/ cliente assinar contrato + procuração ----
+# Assinatura eletrônica IDEIA CERT (certificado privado IDEIA — NÃO é ICP-Brasil).
+# Cliente abre no celular, confere os dados, lê os documentos e confirma com a
+# digital/rosto do aparelho (WebAuthn, só chave pública guardada) ou, sem
+# biometria no aparelho, com confirmação reforçada declarada. Selo HMAC do
+# servidor sobre os hashes SHA-256 + auditoria. Nunca fingir ICP-Brasil.
+import unicodedata as _ud
+def _norm_txt(x):
+ return " ".join(_ud.normalize("NFKD",str(x or "")).encode("ascii","ignore").decode().lower().split())
+def _doc_hash(texto):return hashlib.sha256(str(texto or "").encode()).hexdigest()
+def _qr_svg(url):
+ try:
+  import segno,io as _io
+  buf=_io.BytesIO();segno.make(url,error="m").save(buf,kind="svg",scale=6,border=2)
+  return buf.getvalue().decode()
+ except Exception:return ""
+def _cert_status(s,tid,advogado_id=0):
+ certs=[json.loads(r.data) for r in s.query(Record).filter_by(tenant_id=tid,module="certificados").all()]
+ integ=s.query(Integration).filter_by(tenant_id=tid,name="ICP-Brasil").first()
+ return {"provedor":"IDEIA CERT DIGITAL (IDEIA TECNOLOGIA)",
+  "tipo":"Certificado privado IDEIA — NÃO é certificado ICP-Brasil (e-CPF/e-CNPJ/A1/A3)",
+  "certificados_cadastrados":len(certs),
+  "icp_brasil":(integ.status if integ else "não conectado — só com credencial oficial"),
+  "aviso":"Assinatura eletrônica com validação de dados, biometria do aparelho, hash SHA-256 e auditoria. Para atos que exigem ICP-Brasil, usar certificado credenciado do advogado/cliente."}
+class AssinaturaCriarIn(BaseModel):cliente_id:int;contrato_id:int;procuracao_id:int;dias_validade:int=7
+@app.post("/api/assinatura-ideia-cert/criar",status_code=201)
+def assinatura_criar(b:AssinaturaCriarIn,request:Request,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"contratos",True);tid=tenant(p)
+ with Session() as s:
+  cli=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
+  con=s.query(Record).filter_by(id=b.contrato_id,tenant_id=tid,module="contratos").first()
+  pro=s.query(Record).filter_by(id=b.procuracao_id,tenant_id=tid,module="documentos").first()
+  if not cli:raise HTTPException(404,"Cliente não encontrado")
+  if not con:raise HTTPException(404,"Contrato de honorários não encontrado")
+  if not pro:raise HTTPException(404,"Procuração não encontrada")
+  c=json.loads(cli.data);dc=json.loads(con.data);dp=json.loads(pro.data)
+  if str(dc.get("cliente_id") or "") not in ("",str(b.cliente_id)) or str(dp.get("cliente_id") or "") not in ("",str(b.cliente_id)):
+   raise HTTPException(400,"Contrato/procuração de outro cliente. Confira antes de gerar o link.")
+  token=secrets.token_urlsafe(32);dias=max(1,min(int(b.dias_validade or 7),30))
+  env={"cliente":c.get("nome") or "","cliente_id":b.cliente_id,"documento":c.get("documento") or "",
+   "advogado":dc.get("advogado") or dp.get("advogado") or "","contrato_id":b.contrato_id,"procuracao_id":b.procuracao_id,
+   "titulo_contrato":dc.get("titulo") or "Contrato de honorários","titulo_procuracao":dp.get("titulo") or "Procuração",
+   "hash_contrato":_doc_hash(dc.get("conteudo")),"hash_procuracao":_doc_hash(dp.get("conteudo")),
+   "status":"aguardando assinatura","token_hash":hashlib.sha256(token.encode()).hexdigest(),
+   "criado_em":now().isoformat(),"expira_em":(now()+timedelta(days=dias)).isoformat(),
+   "provedor":"IDEIA CERT DIGITAL","tipo_assinatura":"Eletrônica IDEIA CERT (privada, não ICP-Brasil)"}
+  r=Record(tenant_id=tid,module="assinaturas",data=json.dumps(env,ensure_ascii=False));s.add(r);s.flush()
+  audit(s,p,"assinatura ideia cert criar link",f"{env['cliente']} envelope {r.id}");s.commit()
+  base=str(request.base_url).rstrip("/");link=f"{base}/assinar/{token}"
+  return {"ok":True,"envelope_id":r.id,"link":link,"qr_svg":_qr_svg(link),"expira_em":env["expira_em"],
+   "cliente":env["cliente"],"hash_contrato":env["hash_contrato"],"hash_procuracao":env["hash_procuracao"],
+   "certificado":_cert_status(s,tid),
+   "aviso":"Mostre o QR Code ou envie o link ao cliente. Ele confere os dados, lê contrato e procuração e assina pelo celular com a digital/rosto do aparelho. Link pessoal, válido por "+str(dias)+" dia(s)."}
+def _envelope(token):
+ th=hashlib.sha256(str(token or "").encode()).hexdigest()
+ with Session() as s:
+  for r in s.query(Record).filter_by(module="assinaturas").all():
+   d=json.loads(r.data)
+   if hmac.compare_digest(str(d.get("token_hash") or ""),th):return r.id,r.tenant_id,d
+ raise HTTPException(404,"Link de assinatura inválido")
+def _envelope_docs(tid,env):
+ with Session() as s:
+  con=s.query(Record).filter_by(id=env.get("contrato_id"),tenant_id=tid,module="contratos").first()
+  pro=s.query(Record).filter_by(id=env.get("procuracao_id"),tenant_id=tid,module="documentos").first()
+  cli=s.query(Record).filter_by(id=env.get("cliente_id"),tenant_id=tid,module="clientes").first()
+  return (json.loads(cli.data) if cli else {}),(json.loads(con.data) if con else {}),(json.loads(pro.data) if pro else {})
+def _cbor(data,off=0,depth=0):
+ if depth>12 or off>=len(data):raise ValueError("cbor")
+ first=data[off];off+=1;major,info=first>>5,first&31
+ if info<24:v=info
+ elif info==24:v=data[off];off+=1
+ elif info==25:v=int.from_bytes(data[off:off+2],"big");off+=2
+ elif info==26:v=int.from_bytes(data[off:off+4],"big");off+=4
+ elif info==27:v=int.from_bytes(data[off:off+8],"big");off+=8
+ else:raise ValueError("cbor")
+ if major==0:return v,off
+ if major==1:return -1-v,off
+ if major in (2,3):
+  raw=data[off:off+v]
+  if len(raw)!=v:raise ValueError("cbor")
+  return (raw if major==2 else raw.decode()),off+v
+ if major==4:
+  out=[]
+  for _ in range(v):x,off=_cbor(data,off,depth+1);out.append(x)
+  return out,off
+ if major==5:
+  out={}
+  for _ in range(v):
+   k,off=_cbor(data,off,depth+1);x,off=_cbor(data,off,depth+1);out[k]=x
+  return out,off
+ if major==7 and info in (20,21,22):return (False,True,None)[info-20],off
+ raise ValueError("cbor")
+def _b64d(x):return base64.urlsafe_b64decode(str(x)+"="*(-len(str(x))%4))
+def _b64e(x):return base64.urlsafe_b64encode(x).decode().rstrip("=")
+@app.post("/assinar/{token}/biometria/opcoes")
+def assinar_biometria_opcoes(token:str,request:Request):
+ rid,tid,env=_envelope(token)
+ if env.get("status")=="assinado":raise HTTPException(409,"Este envelope já foi assinado.")
+ host=(request.headers.get("host") or "").lower();proto=(request.headers.get("x-forwarded-proto") or request.url.scheme).split(",")[0].strip().lower()
+ rp=host.split(":")[0].strip("[]")
+ if proto!="https" and rp not in ("localhost","127.0.0.1"):raise HTTPException(400,"Biometria só no endereço seguro (https).")
+ challenge=secrets.token_bytes(32)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=rid).first();d=json.loads(r.data)
+  d["bio_challenge"]=_b64e(challenge);d["bio_challenge_expira"]=(now()+timedelta(minutes=10)).isoformat()
+  d["bio_origin"]=f"{proto}://{host}";d["bio_rp"]=rp;r.data=json.dumps(d,ensure_ascii=False);s.commit()
+ return {"challenge":_b64e(challenge),"rp":{"id":rp,"name":"ADVOCACIA PRO — IDEIA CERT"},
+  "user":{"id":_b64e(hashlib.sha256(str(env.get("documento") or env.get("cliente")).encode()).digest()[:16]),
+  "name":env.get("documento") or env.get("cliente") or "cliente","displayName":env.get("cliente") or "Cliente"},
+  "pubKeyCredParams":[{"type":"public-key","alg":-7},{"type":"public-key","alg":-257}],
+  "authenticatorSelection":{"authenticatorAttachment":"platform","userVerification":"required","residentKey":"preferred"},
+  "attestation":"none","timeout":120000}
+def _verificar_biometria(env,cred):
+ resp=(cred or {}).get("response") or {}
+ raw_cd=_b64d(resp.get("clientDataJSON") or "");cd=json.loads(raw_cd.decode())
+ if cd.get("type")!="webauthn.create":raise ValueError("tipo")
+ if not hmac.compare_digest(_b64d(cd.get("challenge") or ""),_b64d(env.get("bio_challenge") or "")):raise ValueError("challenge")
+ if cd.get("origin")!=env.get("bio_origin") or cd.get("crossOrigin") is True:raise ValueError("origem")
+ att,_=_cbor(_b64d(resp.get("attestationObject") or ""))
+ auth_data=att.get("authData") or b""
+ if len(auth_data)<37 or not hmac.compare_digest(auth_data[:32],hashlib.sha256(str(env.get("bio_rp") or "").encode()).digest()):raise ValueError("rp")
+ flags=auth_data[32]
+ if not flags&0x01 or not flags&0x04 or not flags&0x40:raise ValueError("presença/verificação")
+ off=37+16;clen=int.from_bytes(auth_data[off:off+2],"big");off+=2
+ cred_id=auth_data[off:off+clen];off+=clen
+ if not cred_id or len(cred_id)!=clen:raise ValueError("credencial")
+ cose,_=_cbor(auth_data,off)
+ pub={}
+ if isinstance(cose,dict) and cose.get(3)==-7 and isinstance(cose.get(-2),bytes) and isinstance(cose.get(-3),bytes):
+  pub={"alg":"ES256","x":_b64e(cose[-2]),"y":_b64e(cose[-3])}
+ elif isinstance(cose,dict) and cose.get(3)==-257 and isinstance(cose.get(-1),bytes):
+  pub={"alg":"RS256","n":_b64e(cose[-1]),"e":_b64e(cose.get(-2) or b"")}
+ return {"credencial_hash":hashlib.sha256(cred_id).hexdigest(),"chave_publica":pub,
+  "metodo":"Digital/rosto deste aparelho (WebAuthn, verificação da pessoa)"}
+class AssinarIn(BaseModel):
+ nome:str;documento:str;nascimento:str="";telefone:str="";email:str=""
+ leu_contrato:bool=False;leu_procuracao:bool=False;aceite:bool=False
+ biometria:dict|None=None;sem_biometria:bool=False
+@app.post("/assinar/{token}/assinar")
+def assinar_enviar(token:str,b:AssinarIn,request:Request):
+ rid,tid,env=_envelope(token)
+ if env.get("status")=="assinado":raise HTTPException(409,"Este envelope já foi assinado.")
+ try:
+  if datetime.fromisoformat(env["expira_em"])<now():raise HTTPException(410,"Link vencido. Peça um novo link ao advogado.")
+ except HTTPException:raise
+ except Exception:pass
+ if not(b.leu_contrato and b.leu_procuracao and b.aceite):
+  raise HTTPException(400,"Leia o contrato e a procuração e marque o aceite para assinar.")
+ cli,dc,dp=_envelope_docs(tid,env)
+ if _doc_hash(dc.get("conteudo"))!=env.get("hash_contrato") or _doc_hash(dp.get("conteudo"))!=env.get("hash_procuracao"):
+  raise HTTPException(409,"O documento mudou depois que o link foi gerado. Peça um novo link ao advogado.")
+ doc_digitado=re.sub(r"\D","",b.documento);doc_cadastro=re.sub(r"\D","",str(cli.get("documento") or env.get("documento") or ""))
+ if not doc_digitado or (doc_cadastro and doc_digitado!=doc_cadastro):
+  raise HTTPException(400,"O CPF/CNPJ digitado não confere com o cadastro do escritório. Confira e tente de novo.")
+ nome_cadastro=_norm_txt(cli.get("nome") or env.get("cliente"));nome_digitado=_norm_txt(b.nome)
+ if not nome_digitado or (nome_cadastro and nome_digitado.split()[0]!=nome_cadastro.split()[0]):
+  raise HTTPException(400,"O nome digitado não confere com o cadastro. Digite seu nome completo como no documento.")
+ nasc_cadastro=str(cli.get("nascimento") or "")[:10]
+ if nasc_cadastro and b.nascimento and b.nascimento[:10]!=nasc_cadastro:
+  raise HTTPException(400,"A data de nascimento não confere com o cadastro.")
+ tel=re.sub(r"\D","",b.telefone)
+ if tel and len(tel) not in (10,11):raise HTTPException(400,"Digite o telefone com DDD: (99) 99999-9999.")
+ if b.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",b.email.strip()):raise HTTPException(400,"Digite um e-mail válido.")
+ bio=None
+ if b.biometria:
+  try:bio=_verificar_biometria(env,b.biometria)
+  except Exception:raise HTTPException(400,"A confirmação de digital/rosto não conferiu. Toque em assinar de novo e confirme no aparelho.")
+ elif not b.sem_biometria:
+  raise HTTPException(428,"Confirme com a digital ou o rosto deste aparelho para assinar. Se o aparelho não tiver, marque a confirmação sem biometria.")
+ assinado_em=now().isoformat()
+ selo_base="|".join([str(rid),env.get("hash_contrato") or "",env.get("hash_procuracao") or "",doc_digitado,assinado_em,(bio or {}).get("credencial_hash","sem-biometria")])
+ selo=hmac.new(SECRET.encode(),("IDEIA-CERT-ADVOCACIA|"+selo_base).encode(),hashlib.sha256).hexdigest()
+ with Session() as s:
+  r=s.query(Record).filter_by(id=rid).first();d=json.loads(r.data)
+  d.update({"status":"assinado","assinado_em":assinado_em,"assinante_nome":b.nome.strip(),
+   "assinante_documento_final":doc_digitado[-4:],"telefone_confirmado":bool(tel),"email_confirmado":bool(b.email.strip()),
+   "biometria":bio or {"metodo":"Confirmação reforçada sem biometria (aparelho sem digital/rosto declarado pelo cliente)"},
+   "selo_ideia_cert":selo,"ip_hash":hashlib.sha256(((request.client.host if request.client else "")).encode()).hexdigest()[:16],
+   "aparelho":(request.headers.get("user-agent") or "")[:200]})
+  d.pop("bio_challenge",None);r.data=json.dumps(d,ensure_ascii=False)
+  # completa o cadastro do cliente com o que ele confirmou (só campo vazio)
+  rc=s.query(Record).filter_by(id=env.get("cliente_id"),tenant_id=tid,module="clientes").first()
+  if rc:
+   cd=json.loads(rc.data)
+   if tel and not cd.get("telefone") and not cd.get("whatsapp"):cd["whatsapp"]=tel
+   if b.email.strip() and not cd.get("email"):cd["email"]=b.email.strip().lower()
+   if b.nascimento and not cd.get("nascimento"):cd["nascimento"]=b.nascimento[:10]
+   rc.data=json.dumps(cd,ensure_ascii=False)
+  for mod,doc_id in (("contratos",env.get("contrato_id")),("documentos",env.get("procuracao_id"))):
+   rr=s.query(Record).filter_by(id=doc_id,tenant_id=tid,module=mod).first()
+   if rr:
+    dd=json.loads(rr.data);dd["status"]="assinado pelo cliente (IDEIA CERT)";dd["assinado_em"]=assinado_em
+    dd["selo_ideia_cert"]=selo;rr.data=json.dumps(dd,ensure_ascii=False)
+  s.add(Audit(tenant_id=tid,user_id=0,acao="assinatura ideia cert assinado",detalhe=f"envelope {rid} {env.get('cliente')} selo {selo[:12]}"))
+  s.commit()
+ return {"ok":True,"status":"assinado","assinado_em":assinado_em,"selo_ideia_cert":selo,
+  "hash_contrato":env.get("hash_contrato"),"hash_procuracao":env.get("hash_procuracao"),
+  "biometria":(bio or {}).get("metodo","Confirmação reforçada sem biometria"),
+  "aviso":"Contrato de honorários e procuração assinados eletronicamente (IDEIA CERT, certificado privado — não ICP-Brasil). O escritório já vê a assinatura no sistema."}
+@app.get("/assinar/{token}")
+def assinar_pagina(token:str):
+ from fastapi.responses import HTMLResponse
+ import html as _h
+ rid,tid,env=_envelope(token);cli,dc,dp=_envelope_docs(tid,env)
+ doc=str(env.get("documento") or "");doc_mask=("***."+doc[4:7]+".***-"+doc[-2:]) if len(doc)>=11 else doc
+ assinado=env.get("status")=="assinado"
+ corpo=f"""
+<section class=card><h2>✍️ Assinar contrato e procuração</h2>
+<p><b>{_h.escape(env.get('cliente') or '')}</b> · documento {_h.escape(doc_mask)}</p>
+<p class=mut>Advogado/escritório: {_h.escape(env.get('advogado') or 'advogado responsável')}</p>
+<p class=mut>Assinatura eletrônica <b>IDEIA CERT DIGITAL</b> (certificado privado IDEIA — não é ICP-Brasil).
+Confira seus dados, leia os dois documentos e confirme com a <b>digital ou o rosto deste aparelho</b>.</p>
+<p class=mut>Hash do contrato: <code>{_h.escape(str(env.get('hash_contrato') or '')[:24])}…</code><br>
+Hash da procuração: <code>{_h.escape(str(env.get('hash_procuracao') or '')[:24])}…</code></p></section>
+<section class=card><h3>📄 {_h.escape(env.get('titulo_contrato') or 'Contrato de honorários')}</h3>
+<details><summary><b>Ler o contrato de honorários</b></summary><pre>{_h.escape(str(dc.get('conteudo') or ''))}</pre></details>
+<label><input type=checkbox id=leuContrato> Li o contrato de honorários</label></section>
+<section class=card><h3>📄 {_h.escape(env.get('titulo_procuracao') or 'Procuração')}</h3>
+<details><summary><b>Ler a procuração</b></summary><pre>{_h.escape(str(dp.get('conteudo') or ''))}</pre></details>
+<label><input type=checkbox id=leuProcuracao> Li a procuração</label></section>"""
+ if assinado:
+  corpo+=f"<section class=card ok><h3>✅ Já assinado</h3><p>Assinado em {_h.escape(str(env.get('assinado_em') or ''))}.</p><p class=mut>Selo IDEIA CERT: <code>{_h.escape(str(env.get('selo_ideia_cert') or ''))}</code></p></section>"
+ else:
+  corpo+="""
+<section class=card><h3>🔐 Confirme seus dados</h3>
+<label>Nome completo<input id=nome autocomplete=name placeholder="Como no documento"></label>
+<label>CPF/CNPJ<input id=documento inputmode=numeric placeholder="000.000.000-00"></label>
+<label>Data de nascimento<input id=nascimento type=date></label>
+<label>Telefone / WhatsApp<input id=telefone inputmode=tel placeholder="(99) 99999-9999"></label>
+<label>E-mail<input id=email type=email autocomplete=email placeholder="voce@email.com"></label>
+<label><input type=checkbox id=aceite> Aceito assinar eletronicamente o contrato de honorários e a procuração acima.</label>
+<label><input type=checkbox id=semBio> Meu aparelho não tem digital/rosto (confirmação reforçada sem biometria)</label>
+<p><button id=btn onclick=assinar()>✍️ Assinar com digital/rosto</button></p>
+<p id=msg class=mut></p></section>
+<script>
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+const ub64=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+async function biometria(){
+ let r=await fetch(location.pathname+'/biometria/opcoes',{method:'POST'});let o=await r.json();
+ if(!r.ok)throw Error(o.detail||'Biometria indisponível');
+ o.challenge=ub64(o.challenge);o.user.id=ub64(o.user.id);
+ let cred=await navigator.credentials.create({publicKey:o});
+ return {id:cred.id,type:cred.type,response:{clientDataJSON:b64u(cred.response.clientDataJSON),attestationObject:b64u(cred.response.attestationObject)}}}
+async function assinar(){btn.disabled=true;msg.textContent='Aguardando a confirmação no aparelho…';
+ try{let bio=null;
+  if(!semBio.checked){if(!window.PublicKeyCredential)throw Error('Este aparelho/navegador não tem digital/rosto. Marque a confirmação sem biometria.');
+   bio=await biometria()}
+  let r=await fetch(location.pathname+'/assinar',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({nome:nome.value,documento:documento.value,nascimento:nascimento.value,telefone:telefone.value,
+   email:email.value,leu_contrato:leuContrato.checked,leu_procuracao:leuProcuracao.checked,aceite:aceite.checked,
+   biometria:bio,sem_biometria:semBio.checked})});
+  let d=await r.json();if(!r.ok)throw Error(d.detail||'Não foi possível assinar');
+  msg.innerHTML='<b>✅ Assinado!</b> '+d.aviso+'<br>Selo IDEIA CERT: <code>'+d.selo_ideia_cert+'</code>';btn.remove();
+ }catch(e){msg.textContent=e.message;btn.disabled=false}}
+</script>"""
+ page=f"""<!doctype html><html lang=pt-BR><head><meta charset=utf-8>
+<meta name=viewport content='width=device-width,initial-scale=1'><title>Assinar — ADVOCACIA PRO · IDEIA CERT</title>
+<style>body{{font-family:system-ui,Arial;margin:0;background:#eef1f7;color:#16233c}}
+header{{background:#0a1f44;color:#fff;padding:20px}}header b{{color:#c9a227}}main{{max-width:760px;margin:auto;padding:14px}}
+.card{{background:#fff;border:1px solid #dbe2ef;border-radius:14px;padding:16px;margin:12px 0}}.ok{{border-color:#2e9e5b}}
+.mut{{color:#64748f}}pre{{white-space:pre-wrap;font-family:Georgia,serif;line-height:1.55}}
+label{{display:block;margin:12px 0;font-weight:600}}input:not([type=checkbox]){{width:100%;box-sizing:border-box;padding:13px;margin-top:5px;border:1px solid #c9d4e8;border-radius:9px;font-size:16px}}
+input[type=checkbox]{{width:20px;height:20px;vertical-align:-4px}}button{{background:#c9a227;border:0;border-radius:10px;padding:15px 18px;font-weight:800;font-size:16px;width:100%}}
+button:disabled{{opacity:.55}}code{{word-break:break-all}}</style></head><body>
+<header><h1>ADVOCACIA <b>PRO</b></h1><p>IDEIA CERT DIGITAL · assinatura pelo celular</p></header>
+<main>{corpo}<p class=mut>IDEIA TECNOLOGIA · Link pessoal de assinatura. Não compartilhe.</p></main></body></html>"""
+ return HTMLResponse(page)
+@app.get("/api/assinatura-ideia-cert/status")
+def assinatura_status(authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p)
+ with Session() as s:
+  items=[]
+  for r in s.query(Record).filter_by(tenant_id=tid,module="assinaturas").order_by(Record.id.desc()).limit(30).all():
+   d=json.loads(r.data);d.pop("token_hash",None);d.pop("bio_challenge",None);d["id"]=r.id;items.append(d)
+  return {"certificado":_cert_status(s,tid),"envelopes":items}
+
 @app.get("/api/relatorio-cores")
 def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
  return {"versao":VERSAO,
- "verde":["consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "verde":["consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
  "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
  "vermelho":[]}
 @app.middleware("http")

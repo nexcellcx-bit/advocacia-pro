@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.6.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.7.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -556,9 +556,27 @@ document.getElementById('defesaOut').innerHTML=`<hr><p><b>✅ Defesa contratada 
 <button class="gold" onclick="imprimirDocumentoDefesa('contrato')">🖨️ Imprimir contrato de honorários</button>
 <button class="gold" onclick="imprimirDocumentoDefesa('procuracao')">🖨️ Imprimir procuração</button>
 <button onclick="imprimirDocumentoDefesa('ambos')">🖨️ Imprimir os dois</button>
+<p><button class="gold" onclick="gerarLinkAssinatura()">✍️ Gerar link/QR p/ cliente assinar (IDEIA CERT)</button></p>
+<div id="assinaturaOut"></div>
 <details><summary><b>Ver contrato de honorários</b></summary><pre>${esc(d.contrato)}</pre></details>
 <details><summary><b>Ver procuração</b></summary><pre>${esc(d.procuracao)}</pre></details>`;
 document.getElementById('defesaOut').scrollIntoView({behavior:'smooth'})}catch(e){alert(e.message)}}
+async function gerarLinkAssinatura(){if(!defesaDocs)return alert('Contrate a defesa primeiro para gerar contrato e procuração.');
+let out=document.getElementById('assinaturaOut');out.innerHTML='<p class="mut">Gerando link e QR Code de assinatura…</p>';
+try{let d=await api('/api/assinatura-ideia-cert/criar','POST',{cliente_id:defesaDocs.cliente_id||+document.getElementById('f_cliente_id').value,contrato_id:defesaDocs.contrato_id,procuracao_id:defesaDocs.procuracao_id});
+let whats='https://wa.me/?text='+encodeURIComponent('Olá '+d.cliente+', assine o contrato de honorários e a procuração pelo celular (IDEIA CERT): '+d.link);
+out.innerHTML=`<div class="card"><h4>✍️ Assinatura IDEIA CERT — ${esc(d.cliente)}</h4>
+<p class="mut">${esc(d.aviso)}</p>
+<div style="max-width:260px;margin:auto">${d.qr_svg||''}</div>
+<p><b>Link do cliente:</b><br><code style="word-break:break-all">${esc(d.link)}</code></p>
+<p><button class="sm gold" onclick="navigator.clipboard.writeText('${d.link}');alert('Link de assinatura copiado')">Copiar link</button>
+<a class="sm" target="_blank" rel="noopener" href="${whats}"><button class="sm">💬 Enviar pelo WhatsApp</button></a>
+<button class="sm ghost" onclick="verStatusAssinatura()">Ver status da assinatura</button></p>
+<p class="mut">${esc(d.certificado.tipo)}<br>Hash contrato: <code>${esc(d.hash_contrato.slice(0,24))}…</code> · Hash procuração: <code>${esc(d.hash_procuracao.slice(0,24))}…</code></p>
+<div id="assinaturaStatus"></div></div>`;out.scrollIntoView({behavior:'smooth'})}
+catch(e){out.innerHTML='';alert(e.message)}}
+async function verStatusAssinatura(){let d=await api('/api/assinatura-ideia-cert/status');
+document.getElementById('assinaturaStatus').innerHTML=d.envelopes.map(x=>`<p><b>${esc(x.cliente||'')}</b> — ${esc(x.status||'')}${x.assinado_em?' em '+esc(x.assinado_em):''}<br><span class="mut">${esc((x.biometria&&x.biometria.metodo)||'aguardando o cliente assinar pelo link/QR')}</span></p>`).join('')||'Nenhum envelope ainda.'}
 function imprimirDocumentoDefesa(tipo){if(!defesaDocs)return alert('Contrate a defesa primeiro para gerar os documentos.');
 let textos=tipo=='ambos'?[defesaDocs.contrato,defesaDocs.procuracao]:[defesaDocs[tipo]];
 let w=window.open('','_blank');if(!w)return alert('O navegador bloqueou a janela de impressão. Permita pop-ups e toque de novo.');

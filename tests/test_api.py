@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.6.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.7.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -233,3 +233,43 @@ def test_defesa_criminal_contrato_procuracao():
  for txt in ["Contratar defesa criminal","Pesquisar cliente","buscaClienteDefesa","Ação penal","Atuação do advogado",
              "Imprimir contrato de honorários","Imprimir procuração","contratarDefesa","imprimirDocumentoDefesa"]:
   assert txt in page,txt
+
+
+def test_assinatura_ideia_cert_link_qr():
+ from app import main as _m;_m.attempts.clear()
+ r=c.post("/api/cadastro",json={"nome":"Dra Cert","empresa":"Cert Advocacia","email":"cert@teste.com","whatsapp":"92222222222","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Assina","documento":"111.444.777-35","nascimento":"1990-05-10","endereco":"Rua A, 10"}},headers=h).json()
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dra Cert","oab":"54321","seccional":"MA"}},headers=h).json()
+ d=c.post("/api/defesa-criminal/contratar",json={"cliente_id":cli["id"],"advogado_id":adv["id"],"processo":"0000001-23.2026.8.10.0001","honorarios":"5.000,00","cidade":"Caxias/MA"},headers=h).json()
+ e=c.post("/api/assinatura-ideia-cert/criar",json={"cliente_id":cli["id"],"contrato_id":d["contrato_id"],"procuracao_id":d["procuracao_id"]},headers=h)
+ assert e.status_code==201,e.text
+ j=e.json();assert "/assinar/" in j["link"] and "<svg" in j["qr_svg"] and len(j["hash_contrato"])==64
+ assert "NÃO é certificado ICP-Brasil" in j["certificado"]["tipo"]
+ token=j["link"].rsplit("/",1)[1]
+ page=c.get("/assinar/"+token);assert page.status_code==200
+ for txt in ["Assinar contrato e procuração","IDEIA CERT","digital ou o rosto","Ler o contrato","Ler a procuração","111.444.777-35"[:0]+"Cliente Assina"]:
+  assert txt in page.text,txt
+ assert "***.444.***-35" in page.text  # documento mascarado no cabeçalho
+ # CPF errado e sem aceite recusam
+ base={"nome":"Cliente Assina","documento":"111.444.777-35","nascimento":"1990-05-10","telefone":"(99) 98888-7777","email":"cli@teste.com","leu_contrato":True,"leu_procuracao":True,"aceite":True,"sem_biometria":True}
+ assert c.post("/assinar/"+token+"/assinar",json={**base,"documento":"529.982.247-25"}).status_code==400
+ assert c.post("/assinar/"+token+"/assinar",json={**base,"aceite":False}).status_code==400
+ assert c.post("/assinar/"+token+"/assinar",json={**base,"sem_biometria":False}).status_code==428
+ ok=c.post("/assinar/"+token+"/assinar",json=base);assert ok.status_code==200,ok.text
+ assert ok.json()["status"]=="assinado" and len(ok.json()["selo_ideia_cert"])==64
+ assert c.post("/assinar/"+token+"/assinar",json=base).status_code==409  # não assina duas vezes
+ st=c.get("/api/assinatura-ideia-cert/status",headers=h).json()
+ assert st["envelopes"][0]["status"]=="assinado" and "token_hash" not in st["envelopes"][0]
+ con=c.get("/api/registros/contratos",headers=h).json()["items"]
+ assert "assinado pelo cliente (IDEIA CERT)" in con[0]["status"]
+ # cadastro completado com telefone/e-mail confirmados
+ clis=c.get("/api/registros/clientes",headers=h).json()["items"]
+ assert clis[0]["whatsapp"]=="99988887777" and clis[0]["email"]=="cli@teste.com"
+ # isolamento
+ r2=c.post("/api/cadastro",json={"nome":"Dr X","empresa":"X","email":"x-cert@teste.com","whatsapp":"91111111111","senha":"senha123","repita_senha":"senha123","desejo":"x"})
+ h2={"Authorization":"Bearer "+r2.json()["token"]}
+ assert c.get("/api/assinatura-ideia-cert/status",headers=h2).json()["envelopes"]==[]
+ page2=c.get("/").text
+ for txt in ["Gerar link/QR p/ cliente assinar (IDEIA CERT)","gerarLinkAssinatura","verStatusAssinatura"]:
+  assert txt in page2,txt
