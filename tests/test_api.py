@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.9.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.10.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,5 +336,25 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.9.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.10.0"]:
   assert txt in page,txt
+
+
+def test_agenda_videoconferencia_link_whatsapp():
+ import urllib.parse
+ from datetime import datetime,timedelta
+ from zoneinfo import ZoneInfo
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dra Vídeo","oab":"12345","seccional":"MA"}},headers=h).json()
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Vídeo","whatsapp":"(99) 97777-6666"}},headers=h).json()
+ amanha=(datetime.now(ZoneInfo("America/Fortaleza")).date()+timedelta(days=1)).isoformat()
+ bad=c.post("/api/agenda",json={"data":{"cliente_id":cli["id"],"tipo":"audiência","data_audiencia":amanha,"forma_audiencia":"videoconferencia","link_videoconferencia":"link-sem-https"}},headers=h)
+ assert bad.status_code==400
+ ag=c.post("/api/agenda",json={"data":{"cliente_id":cli["id"],"tipo":"audiência","titulo":"Audiência online","data_audiencia":amanha,"hora_audiencia":"10:00","forma_audiencia":"videoconferencia","link_videoconferencia":"https://meet.exemplo.com/audiencia-123","advogado_id":adv["id"]}},headers=h)
+ assert ag.status_code==201,ag.text;d=ag.json();assert d["responsavel"]=="Dra Vídeo" and d["advogado_oab"]=="12345" and d["advogado_seccional"]=="MA"
+ assert d["forma_audiencia"]=="videoconferencia" and "meet.exemplo.com" in d["link_videoconferencia"]
+ av=[x for x in c.get("/api/agenda/avisos",headers=h).json()["items"] if x["id"]==d["id"]][0]
+ assert av["forma_audiencia"]=="videoconferencia" and "https://meet.exemplo.com/audiencia-123" in av["texto_cliente"]
+ assert "meet.exemplo.com" in urllib.parse.unquote(av["link_whatsapp"])
+ page=c.get("/").text
+ for txt in ["Forma da audiência","Fórum (presencial)","Videoconferência (online)","Link da videoconferência","Cole aqui o link passado pelo advogado","Enviar link ao cliente (WhatsApp)","alternarFormaAudiencia","enviarLinkVideoWhatsApp","Advogado / responsável","Selecione o advogado cadastrado","selecionarAdvogadoAgenda","f_advogado_oab","f_advogado_seccional"]:assert txt in page,txt

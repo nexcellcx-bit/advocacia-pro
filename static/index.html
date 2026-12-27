@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.9.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.10.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -75,7 +75,7 @@ const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
 clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
-agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','aviso_vespera','observacao'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
+agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','tipo','categoria','valor','vencimento','parcelas','status'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
 const mascaraTel=v=>{let d=String(v||'').replace(/\D/g,'');if(d.startsWith('55')&&d.length>11)d=d.slice(2);d=d.slice(0,11);
@@ -252,7 +252,7 @@ conteudo.innerHTML=`<div class="card"><h3>⚖️ Processos</h3>
 <div class="grid"><label style="display:block;margin:8px 0"><b>Cliente *</b><select id="f_cliente" onchange="document.getElementById('f_cliente_id').value=this.selectedOptions[0].dataset.id||''"><option value="">Selecione o cliente cadastrado</option>${cli.items.map(x=>`<option data-id="${x.id}">${esc(x.nome||'')}</option>`).join('')}</select></label>
 ${campoCli('parte_contraria','Parte contrária','Nome da outra parte')}</div>
 <input id="f_cliente_id" type="hidden">
-<div class="grid"><label style="display:block;margin:8px 0"><b>Advogado responsável</b><select id="f_advogado_responsavel"><option value="">Selecione o advogado</option>${adv.items.map(x=>`<option>${esc(x.nome||'')}${x.oab?' — OAB '+esc(x.oab):''}</option>`).join('')}</select></label>
+<div class="grid"><label style="display:block;margin:8px 0"><b>Advogado responsável</b><select id="f_advogado_responsavel"><option value="">Selecione o advogado</option>${adv.items.map(x=>`<option>${esc(x.nome||'')}${x.oab?' — OAB '+esc(x.oab)+(x.seccional?'/'+esc(x.seccional):''):''}</option>`).join('')}</select></label>
 ${sel('instancia','Instância',['1ª instância','2ª instância','Tribunal Superior','STF'])}</div>
 <h4>🏛️ Tribunal e vara</h4>
 <div class="grid">${campoCli('tribunal','Tribunal','Ex.: TJMA, TRT16, TRF1, STJ')}${campoCli('comarca','Comarca','Ex.: Caxias/MA')}</div>
@@ -329,8 +329,8 @@ ${selD('status','Status da contratação',['contratado','assinatura pendente','e
 <div class="card"><h3>📋 Defesas criminais contratadas</h3>
 ${d.items.map(x=>`<p><b>${esc(x.cliente||'')}</b> · ${esc(x.classe||'Ação Penal')} ${esc(x.processo||'')}<br><span class="mut">${esc(x.tribunal||'')} ${esc(x.comarca||'')} ${esc(x.vara||'')} · ${esc(x.crime||'')} · <b>${esc(x.status||'')}</b></span>
 <br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhuma defesa contratada ainda.'}</div>`;filtrarClientesDefesa();return}
-if(m=='agenda'){let cli=await api('/api/registros/clientes');let procs=await api('/api/registros/processos');
-cache.clientes=cli.items;cache.processos=procs.items;
+if(m=='agenda'){let cli=await api('/api/registros/clientes');let procs=await api('/api/registros/processos');let adv=await api('/api/registros/advogados');
+cache.clientes=cli.items;cache.processos=procs.items;cache.advogados=adv.items;
 let avisos={items:[]};try{avisos=await api('/api/agenda/avisos')}catch(e){}
 let selA=(id,label,opts)=>`<label style="display:block;margin:8px 0"><b>${label}</b><select id="f_${id}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
 let campoA=(id,label,ph,tipo)=>`<label style="display:block;margin:8px 0"><b>${label}</b><input id="f_${id}" ${tipo?`type="${tipo}"`:''} placeholder="${ph||''}"></label>`;
@@ -352,8 +352,14 @@ ${campoA('processo','Número do processo (CNJ)','0000000-00.0000.0.00.0000')}
 ${campoA('data_prazo_defesa','Data do prazo para a defesa','','date')}</div>
 <h4>⚖️ Audiência</h4>
 <div class="grid">${campoA('data_audiencia','Data da audiência','','date')}${campoA('hora_audiencia','Hora da audiência','','time')}</div>
-<div class="grid">${campoA('local','Local da audiência','Ex.: Fórum de Caxias/MA — 1ª Vara Criminal')}
-${campoA('responsavel','Advogado / responsável','Nome do responsável')}</div>
+<label style="display:block;margin:8px 0"><b>🏛️💻 Forma da audiência</b><select id="f_forma_audiencia" onchange="alternarFormaAudiencia()"><option value="forum">🏛️ Fórum (presencial)</option><option value="videoconferencia">💻 Videoconferência (online)</option></select></label>
+<div id="boxLocalAudiencia">${campoA('local','Local da audiência','Ex.: Fórum de Caxias/MA — 1ª Vara Criminal')}</div>
+<label style="display:block;margin:8px 0"><b>👨‍⚖️ Advogado / responsável</b><select id="f_advogado_id" onchange="selecionarAdvogadoAgenda()"><option value="">Selecione o advogado cadastrado</option>${adv.items.map(x=>`<option value="${x.id}">${esc(x.nome||'')}${x.oab?' — OAB '+esc(x.oab)+(x.seccional?'/'+esc(x.seccional):''):''}</option>`).join('')}</select></label>
+<input id="f_responsavel" type="hidden"><input id="f_advogado_oab" type="hidden"><input id="f_advogado_seccional" type="hidden">
+<div id="advogadoAgendaResumo" class="mut">${adv.items.length?'':'Nenhum advogado cadastrado ainda — cadastre em ⚖️ Advogados / OAB.'}</div>
+<div id="boxVideoAudiencia" style="display:none"><label style="display:block;margin:8px 0"><b>🔗 Link da videoconferência</b><input id="f_link_videoconferencia" type="url" inputmode="url" placeholder="Cole aqui o link passado pelo advogado (https://...)"></label>
+<p class="mut">Cole o 🔗 link da audiência online e toque no botão do WhatsApp para mandar ao cliente selecionado, com data, hora e processo.</p>
+<button type="button" class="sm" onclick="enviarLinkVideoWhatsApp()">${ICONE_WHATSAPP} Enviar link ao cliente (WhatsApp)</button></div>
 <div class="grid">${campoA('data','Data do compromisso (se não for audiência)','','date')}${campoA('hora','Hora do compromisso','','time')}</div>
 <div class="grid">${selA('prioridade','Prioridade',['alta','média','baixa'])}${selA('status','Status',['agendado','confirmado','cumprido','concluído','cancelado'])}</div>
 <label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações do agendamento"></textarea></label>
@@ -368,7 +374,7 @@ ${avisos.items.map(x=>`<p><b>🚨 ${esc(x.motivos.join(' · '))}:</b> ${esc(x.cl
 <a target="_blank" rel="noopener" href="${x.link_whatsapp}"><button class="sm">💬 Enviar link ao cliente (WhatsApp)</button></a></p>`).join('')||'<p class="mut">Nenhuma audiência amanhã e nenhum prazo de defesa para hoje/amanhã.</p>'}</div>
 <div class="card"><h3>📅 Agenda e prazos — calendário por mês</h3>`+
 Object.entries(grupos).sort().map(([mes,items])=>'<h4>'+esc(mes)+'</h4>'+items.sort((a,b)=>String(a.data_audiencia||a.data||'').localeCompare(String(b.data_audiencia||b.data||''))).map(x=>{let whats=String(x.cliente_whatsapp||'').replace(/\D/g,'');if(whats&&!whats.startsWith('55'))whats='55'+whats;
-let texto='Olá '+(x.cliente||'')+', lembrete do escritório: '+(x.data_audiencia?'sua audiência é '+dbr(x.data_audiencia)+(x.hora_audiencia?' às '+x.hora_audiencia:'')+(x.local?', em '+x.local:'')+'. ':'')+(x.data_prazo_defesa?'O prazo para a defesa é '+dbr(x.data_prazo_defesa)+'. ':'')+(x.processo?'Processo '+x.processo+'. ':'')+'Qualquer dúvida, fale com o escritório.';
+let texto='Olá '+(x.cliente||'')+', lembrete do escritório: '+(x.data_audiencia?'sua audiência é '+dbr(x.data_audiencia)+(x.hora_audiencia?' às '+x.hora_audiencia:'')+(x.forma_audiencia=='videoconferencia'?', por videoconferência'+(x.link_videoconferencia?'. 🔗 Link: '+x.link_videoconferencia:''):(x.local?', em '+x.local:''))+'. ':'')+(x.data_prazo_defesa?'O prazo para a defesa é '+dbr(x.data_prazo_defesa)+'. ':'')+(x.processo?'Processo '+x.processo+'. ':'')+'Qualquer dúvida, fale com o escritório.';
 let link='https://wa.me/'+whats+'?text='+encodeURIComponent(texto);
 return `<div class="card" id="agendaItem${x.id}"><b>${esc(x.tipo=='audiência'?'⚖️':'📅')} ${esc(x.titulo||'Compromisso')}</b> <span class="mut">(${esc(x.tipo||'')} · ${esc(x.status||'')} · prioridade ${esc(x.prioridade||'-')})</span>
 <br><b>Cliente:</b> ${esc(x.cliente||'-')}${x.cliente_documento?' · '+esc(x.cliente_documento):''}${x.cliente_whatsapp?' · '+esc(mascaraTel(x.cliente_whatsapp)):''}
@@ -377,7 +383,7 @@ ${x.data_notificacao_oficial?'<br>📬 <b>Notificado pelo oficial de justiça:</
 ${x.data_prazo_defesa?'<br>🛡️ <b>Prazo para a defesa:</b> '+dbr(x.data_prazo_defesa):''}
 ${x.data_audiencia?'<br>⚖️ <b>Audiência:</b> '+dbr(x.data_audiencia)+(x.hora_audiencia?' às '+esc(x.hora_audiencia):'')+(x.local?' · '+esc(x.local):''):''}
 ${!x.data_audiencia&&x.data?'<br>📅 <b>Data:</b> '+dbr(x.data)+(x.hora?' às '+esc(x.hora):''):''}
-${x.responsavel?'<br><span class="mut">Responsável: '+esc(x.responsavel)+'</span>':''}
+${x.responsavel?'<br><span class="mut">👨‍⚖️ Advogado responsável: '+esc(x.responsavel)+(x.advogado_oab?' — OAB '+esc(x.advogado_oab)+(x.advogado_seccional?'/'+esc(x.advogado_seccional):''):'')+'</span>':''}
 ${x.observacao?'<br><span class="mut">'+esc(x.observacao)+'</span>':''}
 <br><span class="mut">🔔 Aviso push um dia antes da audiência: ${x.aviso_vespera=='nao'?'desligado':'ligado'}</span>
 <br><a target="_blank" rel="noopener" href="${link}"><button class="sm">💬 Enviar link ao cliente (WhatsApp)</button></a>
@@ -793,12 +799,22 @@ document.getElementById('clienteAgendaResumo').innerHTML=`<div class="card"><b>�
 let ps=(cache.processos||[]).filter(pr=>String(pr.cliente_id||'')==String(x.id)||pr.cliente==x.nome);
 document.getElementById('f_processo_id').innerHTML='<option value="">Selecione o processo (ou digite o número abaixo)</option>'+ps.map(pr=>`<option value="${pr.id}" data-numero="${esc(pr.numero_cnj||'')}">${esc(pr.numero_cnj||'Processo #'+pr.id)} · ${esc(pr.area||'')} ${esc(pr.vara||'')}</option>`).join('');
 if(ps.length==1){document.getElementById('f_processo_id').value=ps[0].id;document.getElementById('f_processo').value=ps[0].numero_cnj||''}}
+function selecionarAdvogadoAgenda(){let id=document.getElementById('f_advogado_id').value;let x=(cache.advogados||[]).find(a=>String(a.id)==String(id));
+document.getElementById('f_responsavel').value=x?(x.nome||''):'';document.getElementById('f_advogado_oab').value=x?(x.oab||''):'';document.getElementById('f_advogado_seccional').value=x?(x.seccional||''):'';document.getElementById('advogadoAgendaResumo').innerHTML=x?('✅ <b>'+esc(x.nome||'')+'</b>'+(x.oab?' · OAB '+esc(x.oab)+(x.seccional?'/'+esc(x.seccional):''):'')+(x.especialidades?' · '+esc(x.especialidades):'')):''}
+function alternarFormaAudiencia(){let v=document.getElementById('f_forma_audiencia').value=='videoconferencia';document.getElementById('boxVideoAudiencia').style.display=v?'block':'none';document.getElementById('boxLocalAudiencia').style.display=v?'none':'block'}
+function enviarLinkVideoWhatsApp(){let link=document.getElementById('f_link_videoconferencia').value.trim();if(!/^https?:\/\//i.test(link))return alert('Cole o 🔗 link da videoconferência (começando com https://) antes de enviar.');
+let cli=(cache.clientes||[]).find(c=>String(c.id)==String(document.getElementById('f_cliente_id').value));if(!cli)return alert('Pesquise com a lupa 🔎 e selecione o cliente cadastrado primeiro.');
+let whats=String(cli.whatsapp||cli.telefone||'').replace(/\D/g,'');if(whats&&!whats.startsWith('55'))whats='55'+whats;if(!whats)return alert('Cliente sem WhatsApp cadastrado.');
+let data=document.getElementById('f_data_audiencia').value,hora=document.getElementById('f_hora_audiencia').value,proc=document.getElementById('f_processo').value;
+let texto='Olá '+(cli.nome||'')+', sua audiência será por videoconferência'+(data?' no dia '+dbr(data):'')+(hora?' às '+hora:'')+'. 🔗 Link da audiência: '+link+(proc?' Processo '+proc+'.':'')+' Entre alguns minutos antes e qualquer dúvida fale com o escritório.';
+window.open('https://wa.me/'+whats+'?text='+encodeURIComponent(texto),'_blank')}
 async function criarAgenda(){let data={};CAMPOS.agenda.forEach(c=>{let el=document.getElementById('f_'+c);data[c]=el?el.value:''});
 data.aviso_vespera=document.getElementById('f_aviso_vespera').checked?'sim':'nao';
 if(!data.cliente_id)return alert('Pesquise com a lupa 🔎 e selecione o cliente já cadastrado.');
 let dg=String(data.processo||'').replace(/\D/g,'');if(dg&&dg.length!=20)return alert('Número do processo incompleto: são 20 números (0000000-00.0000.0.00.0000), ou deixe vazio.');
-data.processo=mascaraCnj(data.processo);data.cliente_id=+data.cliente_id;data.processo_id=+data.processo_id||0;
+data.processo=mascaraCnj(data.processo);data.cliente_id=+data.cliente_id;data.processo_id=+data.processo_id||0;data.advogado_id=+data.advogado_id||0;
 if(data.tipo=='audiência'&&!data.data_audiencia)return alert('Informe a data da audiência.');
+if(data.forma_audiencia=='videoconferencia'&&data.link_videoconferencia&&!/^https?:\/\//i.test(data.link_videoconferencia.trim()))return alert('O link da videoconferência precisa começar com https://');
 try{if(editId){await api('/api/registros/agenda/'+editId,'PATCH',{data});alert('✅ Agendamento atualizado.')}else{
 let d=await api('/api/agenda','POST',{data});alert('✅ Agendamento salvo para '+d.cliente+'.\n'+d.aviso)}abrir('agenda')}catch(e){alert(e.message)}}
 function editarAgenda(id){let x=(cache.agenda||[]).find(i=>i.id==id);if(!x)return;editId=id;
@@ -806,6 +822,7 @@ CAMPOS.agenda.forEach(c=>{let el=document.getElementById('f_'+c);if(el)el.value=
 if(x.cliente_id)selecionarClienteAgenda(+x.cliente_id);
 CAMPOS.agenda.forEach(c=>{let el=document.getElementById('f_'+c);if(el&&x[c])el.value=x[c]});
 document.getElementById('f_aviso_vespera').checked=x.aviso_vespera!='nao';
+document.getElementById('f_forma_audiencia').value=x.forma_audiencia||(x.link_videoconferencia?'videoconferencia':'forum');alternarFormaAudiencia();selecionarAdvogadoAgenda();
 editInfo.textContent='Editando agendamento #'+id+' — toque em Salvar agendamento.';window.scrollTo(0,0)}
 async function preencherModelo(){let d=await api('/api/modelos-biblioteca/preencher','POST',{modelo:modSel.value,cliente_id:+modCli.value||0});
 modOut.textContent=d.texto+'\n\n'+d.aviso}

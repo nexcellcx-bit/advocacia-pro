@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.9.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.10.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -1256,15 +1256,15 @@ def _avisos_agenda(tid):
   whats=re.sub(r"\D","",str(x.get("cliente_whatsapp") or ""))
   if whats and not whats.startswith("55"):whats="55"+whats
   texto=(f"Olá {x.get('cliente') or ''}, lembrete do escritório: "
-   +(f"sua audiência é amanhã, {_fmt_data_br(aud)}"+(f" às {x.get('hora_audiencia') or x.get('hora')}" if (x.get('hora_audiencia') or x.get('hora')) else "")+(f", em {x.get('local')}" if x.get('local') else "")+". " if aud==amanha else "")
+   +(f"sua audiência é amanhã, {_fmt_data_br(aud)}"+(f" às {x.get('hora_audiencia') or x.get('hora')}" if (x.get('hora_audiencia') or x.get('hora')) else "")+(f", por videoconferência. 🔗 Link da audiência: {x.get('link_videoconferencia')}" if x.get('forma_audiencia')=="videoconferencia" and x.get('link_videoconferencia') else (", por videoconferência" if x.get('forma_audiencia')=="videoconferencia" else (f", em {x.get('local')}" if x.get('local') else "")))+". " if aud==amanha else "")
    +(f"o prazo para a defesa é {_fmt_data_br(defesa)}. " if defesa else "")
    +(f"Processo {x.get('processo')}. " if x.get('processo') else "")
    +"Qualquer dúvida, fale com o escritório.")
   out.append({"id":x["id"],"motivos":motivos,"titulo":x.get("titulo") or "Audiência","cliente":x.get("cliente") or "",
    "cliente_id":x.get("cliente_id") or 0,"processo":x.get("processo") or "","data_audiencia":aud,
-   "hora_audiencia":x.get("hora_audiencia") or x.get("hora") or "","local":x.get("local") or "",
+   "hora_audiencia":x.get("hora_audiencia") or x.get("hora") or "","local":x.get("local") or "","forma_audiencia":x.get("forma_audiencia") or ("videoconferencia" if x.get("link_videoconferencia") else "forum"),"link_videoconferencia":x.get("link_videoconferencia") or "",
    "data_notificacao_oficial":x.get("data_notificacao_oficial") or "","data_prazo_defesa":defesa,
-   "responsavel":x.get("responsavel") or "","prioridade":x.get("prioridade") or "","status":x.get("status") or "",
+   "responsavel":x.get("responsavel") or "","advogado_id":x.get("advogado_id") or 0,"advogado_oab":x.get("advogado_oab") or "","advogado_seccional":x.get("advogado_seccional") or "","prioridade":x.get("prioridade") or "","status":x.get("status") or "",
    "abrir":f"/?agenda={x['id']}","texto_cliente":texto,
    "link_whatsapp":(f"https://wa.me/{whats}?text="+urllib.parse.quote(texto)) if whats else ("https://wa.me/?text="+urllib.parse.quote(texto))})
  return {"data":h,"amanha":amanha,"total":len(out),"items":out,
@@ -1284,7 +1284,7 @@ def _enviar_vespera(tid=None):
      ja=s2.query(PushNotif).filter_by(tenant_id=t,tipo=tipo,data_ref=hoje).first()
     if ja:continue
     titulo="🚨 ADVOCACIA PRO — "+("audiência amanhã" if "audiência amanhã" in av["motivos"] else "prazo de defesa")
-    corpo=f"{av['cliente'] or av['titulo']} · {_fmt_data_br(av['data_audiencia'] or av['data_prazo_defesa'])}"+(f" às {av['hora_audiencia']}" if av['hora_audiencia'] else "")+(f" · {av['local']}" if av['local'] else "")+(f" · Processo {av['processo']}" if av['processo'] else "")+". Toque para abrir o agendamento e enviar o link ao cliente."
+    corpo=f"{av['cliente'] or av['titulo']} · {_fmt_data_br(av['data_audiencia'] or av['data_prazo_defesa'])}"+(f" às {av['hora_audiencia']}" if av['hora_audiencia'] else "")+(f" · 💻 Videoconferência: {av['link_videoconferencia']}" if av.get('forma_audiencia')=="videoconferencia" and av.get('link_videoconferencia') else (f" · {av['local']}" if av['local'] else ""))+(f" · Processo {av['processo']}" if av['processo'] else "")+". Toque para abrir o agendamento e enviar o link ao cliente."
     alvo=[sub for sub in subs if sub.tenant_id==t and (not sub.cliente_id or str(sub.cliente_id)==str(av["cliente_id"]))]
     for sub in alvo:
      ok,det=_webpush_send(sub,titulo,corpo,av["abrir"]);detalhes.append({"cliente":sub.cliente_nome or "escritório","agenda_id":av["id"],"ok":ok,"detalhe":det})
@@ -1308,6 +1308,12 @@ def agenda_criar(b:AgendaIn,authorization:str|None=Header(None)):
    pr=s.query(Record).filter_by(id=pid,tenant_id=tid,module="processos").first()
    if not pr:raise HTTPException(404,"Processo não encontrado para este escritório.")
    d["processo"]=json.loads(pr.data).get("numero_cnj") or d.get("processo") or ""
+ aid=int(d.get("advogado_id") or 0)
+ if aid:
+  with Session() as s:
+   adv=s.query(Record).filter_by(id=aid,tenant_id=tid,module="advogados").first()
+   if not adv:raise HTTPException(404,"Advogado não encontrado. Cadastre em Advogados / OAB.")
+   ad=json.loads(adv.data);d["responsavel"]=ad.get("nome") or d.get("responsavel") or "";d["advogado_oab"]=ad.get("oab") or "";d["advogado_seccional"]=ad.get("seccional") or ""
  d["cliente"]=cd.get("nome") or d.get("cliente") or "";d["cliente_id"]=cid
  d["cliente_documento"]=cd.get("documento") or "";d["cliente_whatsapp"]=cd.get("whatsapp") or cd.get("telefone") or ""
  d["cliente_email"]=cd.get("email") or "";d["cliente_endereco"]=cd.get("endereco") or ""
@@ -1315,6 +1321,10 @@ def agenda_criar(b:AgendaIn,authorization:str|None=Header(None)):
  if num and len(num)==20:d["processo"]=f"{num[:7]}-{num[7:9]}.{num[9:13]}.{num[13]}.{num[14:16]}.{num[16:]}"
  if d.get("tipo")=="audiência" and d.get("data_audiencia"):d["data"]=d["data_audiencia"]
  if d.get("hora_audiencia"):d["hora"]=d["hora_audiencia"]
+ forma=str(d.get("forma_audiencia") or ("videoconferencia" if d.get("link_videoconferencia") else "forum")).lower()
+ d["forma_audiencia"]="videoconferencia" if forma.startswith("video") else "forum"
+ link=str(d.get("link_videoconferencia") or "").strip();d["link_videoconferencia"]=link
+ if link and not re.match(r"https?://",link,re.I):raise HTTPException(400,"O link da videoconferência precisa começar com https://")
  d.setdefault("aviso_vespera","sim");d.setdefault("status","agendado")
  if not d.get("titulo"):
   d["titulo"]=("Audiência — "+d["cliente"]) if d.get("tipo")=="audiência" else ("Prazo de defesa — "+d["cliente"])
@@ -1612,7 +1622,7 @@ def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
  return {"versao":VERSAO,
- "verde":["aba CONSULTA PROCESSUAL: varredura nacional DJEN/DataJud com estado selecionado, varas cível/criminal, mandado em vermelho, PDF/WhatsApp/imprimir","consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda moderna: cliente pela lupa, notificação do oficial de justiça, prazo de defesa, audiência e push na véspera clicável com link WhatsApp ao cliente","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "verde":["aba CONSULTA PROCESSUAL: varredura nacional DJEN/DataJud com estado selecionado, varas cível/criminal, mandado em vermelho, PDF/WhatsApp/imprimir","consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda moderna: cliente pela lupa, notificação do oficial de justiça, prazo de defesa, audiência no fórum ou por videoconferência com link colado e botão WhatsApp ao cliente, push na véspera clicável","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
  "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
  "vermelho":[]}
 @app.middleware("http")
