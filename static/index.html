@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.17.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.18.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -84,7 +84,7 @@ const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],[
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
-clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','cep','endereco','cidade','uf','tribunais','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','pje_tribunal','pje_login','pje_grau','pje_url','pje_certificado_tipo','pje_certificado_validade','pje_status_cadastro','pje_status','observacao'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','cidade','uf','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','cep','endereco','cidade','uf','tribunais','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','pje_tribunal','pje_login','pje_grau','pje_url','pje_certificado_tipo','pje_certificado_validade','pje_status_cadastro','pje_status','observacao'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
 agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','situacao_reu','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','cliente_id','advogado','advogado_id','tipo','categoria','tipo_acao','processo','abrangencia','forma_pagamento','valor','entrada','parcelas','vencimento','assinatura','status','observacao'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
@@ -97,7 +97,7 @@ if(id=='f_documento'||id=='cp_documento'||id=='f_cpf'){let d=e.target.value.repl
 e.target.value=d.length<=11?d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')
 :d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2')}
 if(id=='f_numero_cnj'||id=='f_processo')e.target.value=mascaraCnj(e.target.value);
-if(id=='f_cep'){let d=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=d.length>5?d.slice(0,5)+'-'+d.slice(5):d}});
+if(id=='f_cep'){let d=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=d.length>5?d.slice(0,5)+'-'+d.slice(5):d;if(d.length==8)buscarCep()}});
 const mascaraCnj=v=>{let d=String(v||'').replace(/\D/g,'').slice(0,20);
 return d.replace(/(\d{7})(\d)/,'$1-$2').replace(/(\d{2})\.(\d{4})(\d)/,'$1.$2.$3').replace(/\.(\d)(\d{2})(\d)/,'.$1.$2.$3')};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -555,8 +555,10 @@ ${campoAdv('nome','Nome completo *','Ex.: Dra. Maria da Silva')}
 <div class="grid">${campoAdv('email','E-mail','advogado@escritorio.com.br','email')}${campoAdv('especialidades','Especialidades','Ex.: Criminal, Família')}</div>
 ${campoAdv('escritorio','Escritório','Nome/endereço do escritório')}
 <h4>📍 Endereço</h4>
-<div class="grid">${campoAdv('cep','CEP','00000-000')}${campoAdv('cidade','Cidade','Ex.: Caxias')}</div>
-<div class="grid">${campoAdv('endereco','Endereço completo','Rua, número, bairro')}${campoAdv('uf','UF','MA')}</div>
+<div class="grid"><div>${campoAdv('cep','CEP','00000-000')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" id="btnBuscarCep" onclick="buscarCep()" style="width:100%">📮 Consultar CEP (Correios)</button></label></div></div>
+<p class="mut" id="cepStatus">Digite o CEP: a consulta de CEP (ViaCEP) preenche endereço, cidade e UF automaticamente.</p>
+<div class="grid">${campoAdv('cidade','Cidade','Ex.: Caxias')}${campoAdv('uf','UF','MA')}</div>
+${campoAdv('endereco','Endereço completo','Rua, número, bairro')}
 <h4>🏛️ Tribunais / CNJ que utiliza</h4>
 ${trib.map(t=>`<label style="display:inline-block;margin:4px 10px 4px 0"><input type="checkbox" class="tribAdv" value="${t}" style="width:auto"> ${t}</label>`).join('')}
 <input id="f_tribunais" type="hidden">
@@ -819,8 +821,10 @@ ${campoCli('nome','Nome completo / Razão social *','Ex.: Maria da Silva ou Empr
 <div class="grid">${campoCli('estado_civil','Estado civil','Solteiro(a), casado(a)...')}${campoCli('profissao','Profissão / Ramo de atividade','Ex.: Professora / Comércio')}</div>
 ${campoCli('nacionalidade','Nacionalidade','Brasileira')}
 <h4>📍 Endereço</h4>
-<div class="grid"><div>${campoCli('cep','CEP','00000-000')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" onclick="buscarCep()" style="width:100%">🔎 Buscar endereço pelo CEP</button></label></div></div>
-${campoCli('endereco','Endereço completo','Rua, número, bairro, cidade/UF')}
+<div class="grid"><div>${campoCli('cep','CEP','00000-000')}</div><div><label style="display:block;margin:8px 0"><b>&nbsp;</b><button type="button" id="btnBuscarCep" onclick="buscarCep()" style="width:100%">📮 Consultar CEP (Correios)</button></label></div></div>
+<p class="mut" id="cepStatus">Digite o CEP: a consulta de CEP (ViaCEP) preenche endereço, cidade e UF automaticamente.</p>
+${campoCli('endereco','Endereço completo','Rua, número, bairro')}
+<div class="grid">${campoCli('cidade','Cidade','Ex.: Caxias')}${campoCli('uf','UF','MA')}</div>
 <h4>📱 Contato</h4>
 <div class="grid">${campoCli('telefone','Telefone','(99) 99999-9999','tel')}${campoCli('whatsapp','WhatsApp','(99) 99999-9999','tel')}</div>
 ${campoCli('email','E-mail','cliente@email.com','email')}
@@ -973,7 +977,7 @@ if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<s
 try{let fontes=await buscarFontesOficiais(nome,doc,'');let djen=fontes.djen,datajud=fontes.datajud;
 let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});window._ultimaConsulta={d:d,doc:doc,nome:nome,estado:''};
 let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
-let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
+let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',cidade:'Cidade',uf:'UF',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
 <p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
@@ -1022,7 +1026,7 @@ if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.innerHTML='<s
 try{let fontes=await buscarFontesOficiais(nome,doc,'');let djen=fontes.djen,datajud=fontes.datajud;
 let d=await api('/api/clientes/consultar-documento','POST',{documento:doc,nome:nome,djen:djen,datajud:datajud});window._ultimaConsulta={d:d,doc:doc,nome:nome,estado:''};
 let preenchidos=[];Object.entries(d.preenchimento||{}).forEach(([k,v])=>{let el=document.getElementById('f_'+k);if(el&&v&&!String(el.value||'').trim()){el.value=v;preenchidos.push(k)}});
-let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
+let rotulo={nome:'Nome',tipo:'Tipo',documento:'CPF/CNPJ',rg:'RG',nascimento:'Nascimento/Fundação',estado_civil:'Estado civil',profissao:'Profissão/Ramo',nacionalidade:'Nacionalidade',cep:'CEP',endereco:'Endereço',cidade:'Cidade',uf:'UF',telefone:'Telefone',whatsapp:'WhatsApp',email:'E-mail',advogado_responsavel:'Advogado responsável',representante:'Representante',documentos:'Documentos',observacao:'Observações (resumo da consulta)'};
 let r=d.resumo,x=d.externo||{processos:[],fontes:[],mandados_publicacoes:[]};
 consultaDocOut.innerHTML=`<div class="card" style="border:2px solid #c9a227"><h4>🌐 Consulta nacional CNJ — ${esc(doc)}</h4>
 <p><b>${x.processos.length}</b> processo(s) encontrado(s) nas publicações oficiais (DJEN) · <b>${x.publicacoes_total||0}</b> publicação(ões) nos últimos 2 anos${x.nome_buscado?' · nome buscado: <b>'+esc(x.nome_buscado)+'</b>':''}</p>
@@ -1035,9 +1039,17 @@ ${x.processos.map((pr,i)=>'<div class="card" style="margin:10px 0"><p style="mar
 <hr><p><b>📁 Neste escritório:</b> ${d.encontrado?'cliente já cadastrado (cadastro preenchido).':'ainda não cadastrado.'} <b>${r.processos_abertos}</b> processo(s) aberto(s) de <b>${r.processos_total}</b> · <b>${r.pendencias_financeiras}</b> pendência(s) financeira(s) · <b>${r.prazos_vencidos}</b> prazo(s) vencido(s)</p>
 </div>`;
 }catch(e){consultaDocOut.innerHTML='';alert(e.message)}finally{if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML='🔎 Consultar CPF/CNPJ'}}}
-async function buscarCep(){let cep=document.getElementById('f_cep').value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
-try{let r=await fetch('https://viacep.com.br/ws/'+cep+'/json/');let d=await r.json();if(d.erro)throw Error('CEP não encontrado');
-document.getElementById('f_endereco').value=[d.logradouro,d.bairro,d.localidade+'/'+d.uf].filter(Boolean).join(', ')}catch(e){alert(e.message)}}
+let cepConsultando='';
+async function buscarCep(){let campo=document.getElementById('f_cep');if(!campo)return;let cep=campo.value.replace(/\D/g,'');if(cep.length!=8)return alert('Digite o CEP com 8 números.');
+if(cepConsultando==cep)return;cepConsultando=cep;let st=document.getElementById('cepStatus'),btn=document.getElementById('btnBuscarCep');
+if(st)st.textContent='📮 Consultando o CEP (ViaCEP)…';if(btn){btn.disabled=true;btn.textContent='⏳ Consultando CEP…'}
+try{let d=await api('/api/cep/'+cep);campo.value=d.cep||campo.value;
+let end=document.getElementById('f_endereco');if(end)end.value=[d.logradouro,d.complemento,d.bairro].filter(Boolean).join(', ');
+let cid=document.getElementById('f_cidade');if(cid)cid.value=d.cidade||'';
+let uf=document.getElementById('f_uf');if(uf)uf.value=d.uf||'';
+if(st)st.innerHTML='✅ <b>CEP encontrado (ViaCEP):</b> '+esc([d.logradouro,d.bairro,d.cidade+'/'+d.uf].filter(Boolean).join(', '))+'. Confira o número do imóvel e complete o endereço.';
+if(end)end.focus()}catch(e){if(st)st.textContent='⚠️ '+e.message;alert(e.message)}
+finally{cepConsultando='';if(btn){btn.disabled=false;btn.textContent='📮 Consultar CEP (Correios)'}}}
 let cliAtual=null,abaCli='resumo';
 async function abrirCliente(id){cliAtual=await api('/api/clientes/'+id+'/central');abaCli='resumo';renderCliente()}
 function renderCliente(){let d=cliAtual,c=d.cliente;

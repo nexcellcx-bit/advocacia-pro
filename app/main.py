@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.17.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.18.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -102,6 +102,16 @@ class IaIn(BaseModel):tipo:str="minuta";assunto:str;fatos:str="";pedido:str=""
 class UserIn(BaseModel):nome:str;email:str;senha:str;papel:str="Advogado"
 @app.get("/health")
 def health():return {"ok":True,"sistema":"ADVOCACIA PRO","versao":VERSAO}
+@app.get("/api/cep/{cep}")
+def consultar_cep(cep:str,authorization:str=Header(None)):
+ auth(authorization);digitos=re.sub(r"\D","",cep or "")
+ if len(digitos)!=8:raise HTTPException(400,"Digite o CEP com 8 números.")
+ req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.18"})
+ try:
+  with urllib.request.urlopen(req,timeout=12) as r:d=json.loads(r.read().decode("utf-8"))
+ except Exception:raise HTTPException(502,"Não consegui consultar o CEP (ViaCEP) agora. Confira a internet e tente de novo.")
+ if d.get("erro"):raise HTTPException(404,"CEP não encontrado na base de CEPs (ViaCEP). Confira os números.")
+ return {"cep":d.get("cep",digitos),"logradouro":d.get("logradouro",""),"complemento":d.get("complemento",""),"bairro":d.get("bairro",""),"cidade":d.get("localidade",""),"uf":d.get("uf",""),"ibge":d.get("ibge",""),"ddd":d.get("ddd",""),"fonte":"ViaCEP (base pública de CEPs)"}
 @app.get("/")
 def home():return FileResponse(BASE/"static/index.html")
 @app.post("/api/login")

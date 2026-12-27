@@ -35,3 +35,8 @@ No celular, arrastar o dedo da borda esquerda para a direita abre o menu lateral
 ## 4.17.0 — PJe no cadastro do advogado
 
 Em Advogados / OAB, seção **PJe — cadastro do advogado**: tribunal, login (sem senha), grau (1º, 2º ou ambos), endereço oficial opcional do tribunal (.jus.br), certificado A1/A3, validade e status do cadastro. O sistema alerta certificado vencido ou vencendo em até 30 dias e marca PJe nos tribunais utilizados. Senha, arquivo PFX/P12 e chave privada não são pedidos nem guardados; o acesso continua no PJe oficial do tribunal com o certificado do advogado. Na mesma tela há links oficiais dos principais tribunais (TJMA, TRF1, TRT16/PDPJ, TJPI, TJCE, TJPA, TJBA, TJDFT e TJMG, 1º/2º grau quando aplicável) que preenchem tribunal/grau/endereço e abrem o PJe, além do download oficial do PJeOffice Pro; token/cartão A3 conectado ou A1 instalado, sem login automático. Botão **Abrir PJe do tribunal** também no advogado cadastrado, na lista/central do processo, na consulta do cadastro do cliente e na aba CONSULTA PROCESSUAL, usando o PJe cadastrado do advogado por tribunal/grau e copiando o número CNJ para colar no tribunal.
+
+
+## 4.18.0 — Consulta de CEP (Correios/ViaCEP)
+
+Nos cadastros de **advogado** e **cliente**, ao digitar o CEP completo (ou tocar em **📮 Consultar CEP (Correios)**), o sistema consulta a base pública de CEPs via ViaCEP (`GET /api/cep/{cep}`, autenticado) e preenche automaticamente **endereço (logradouro + bairro), cidade e UF**, com aviso de sucesso/erro na tela. Cliente ganhou os campos Cidade e UF. CEP inválido/não encontrado é avisado sem apagar o que foi digitado; o número do imóvel continua sendo completado manualmente.
