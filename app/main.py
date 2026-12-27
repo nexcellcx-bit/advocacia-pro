@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.16.1"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.17.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -143,7 +143,7 @@ def cadastro(b:Cadastro,request:Request):
 def rec(r):
  d=json.loads(r.data or "{}");
  for k in list(d):
-  if k in ("token_enc","senha","password","chave_privada"):d.pop(k)
+  if k in ("token_enc","senha","password","chave_privada","pje_senha","pje_pfx","certificado_senha"):d.pop(k)
  d.update({"id":r.id,"module":r.module});return d
 @app.get("/api/dashboard")
 def dashboard(authorization:str|None=Header(None)):
@@ -1117,6 +1117,9 @@ class AdvogadoIn(BaseModel):
  telefone:str="";whatsapp:str="";email:str="";cep:str="";endereco:str="";cidade:str="";uf:str=""
  tribunais:str="";permissoes:str="";certificado_tipo:str="";certificado_titular:str=""
  certificado_emissora:str="";certificado_validade:str="";certificado_arquivo:str=""
+ pje_tribunal:str="";pje_login:str="";pje_grau:str="";pje_url:str=""
+ pje_certificado_tipo:str="";pje_certificado_validade:str="";pje_status_cadastro:str=""
+ pje_senha:str="";pje_pfx:str="";certificado_senha:str=""
  token_api:str="";observacao:str=""
 @app.post("/api/advogados/incluir",status_code=201)
 def advogado_incluir(b:AdvogadoIn,authorization:str|None=Header(None)):
@@ -1133,6 +1136,36 @@ def advogado_incluir(b:AdvogadoIn,authorization:str|None=Header(None)):
  if b.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",b.email.strip()):raise HTTPException(400,"E-mail inválido.")
  cpf=re.sub(r"\D","",b.cpf)
  if cpf and len(cpf)!=11:raise HTTPException(400,"CPF com 11 números.")
+ if b.pje_senha.strip() or b.pje_pfx.strip() or b.certificado_senha.strip():
+  raise HTTPException(400,"Não cadastre senha nem arquivo PFX/P12 do PJe/certificado. Guarde somente tribunal, login, tipo A1/A3, validade e status.")
+ pje_tribunal=b.pje_tribunal.strip().upper();pje_login=b.pje_login.strip();pje_grau=b.pje_grau.strip()
+ pje_cert_tipo=b.pje_certificado_tipo.strip().upper();pje_validade=b.pje_certificado_validade.strip()
+ pje_status_cadastro=b.pje_status_cadastro.strip();pje_url=b.pje_url.strip()
+ pje_informado=bool(pje_tribunal or pje_login or pje_grau or pje_url or pje_cert_tipo or pje_validade or pje_status_cadastro)
+ if pje_informado and (not pje_tribunal or not pje_login):
+  raise HTTPException(400,"Para cadastrar o PJe, informe o tribunal e o login do advogado (sem a senha).")
+ if pje_cert_tipo and pje_cert_tipo not in ("A1","A3"):
+  raise HTTPException(400,"Certificado do PJe: escolha A1 ou A3.")
+ if pje_grau and pje_grau not in ("1º grau","2º grau","1º e 2º graus"):
+  raise HTTPException(400,"Grau do PJe: escolha 1º grau, 2º grau ou 1º e 2º graus.")
+ if pje_url:
+  _u=urllib.parse.urlparse(pje_url)
+  if _u.scheme!="https" or not (_u.hostname or "").endswith(".jus.br"):
+   raise HTTPException(400,"Endereço do PJe deve ser o endereço oficial do tribunal, começando com https e terminando em .jus.br.")
+ pje_status="não cadastrado"
+ if pje_informado:
+  pje_status=pje_status_cadastro or "cadastrado — aguardando validação oficial"
+  if pje_validade:
+   try:
+    from datetime import date as _pje_date
+    _validade=_pje_date.fromisoformat(pje_validade);_dias=(_validade-_pje_date.today()).days
+   except Exception:raise HTTPException(400,"Validade do certificado do PJe inválida.")
+   if _dias<0:pje_status="⚠️ certificado do PJe vencido"
+   elif _dias<=30:pje_status=f"⚠️ certificado do PJe vence em {_dias} dia(s)"
+   elif pje_status_cadastro:pje_status=pje_status_cadastro
+ tribunais=b.tribunais
+ if pje_informado and "PJe" not in tribunais:
+  tribunais=(tribunais+", PJe").strip(", ")
  with Session() as s:
   if oab and sec:
    for r in s.query(Record).filter_by(tenant_id=tid,module="advogados").all():
@@ -1142,13 +1175,16 @@ def advogado_incluir(b:AdvogadoIn,authorization:str|None=Header(None)):
   d={"nome":nome,"cpf":cpf,"oab":oab,"seccional":sec,"especialidades":b.especialidades,
    "escritorio":b.escritorio,"telefone":whats_fmt,"whatsapp":whats_fmt,"email":b.email.strip().lower(),
    "cep":b.cep,"endereco":b.endereco,"cidade":b.cidade,"uf":b.uf.strip().upper(),
-   "tribunais":b.tribunais,"permissoes":b.permissoes,
+   "tribunais":tribunais,"permissoes":b.permissoes,
    "certificado_tipo":b.certificado_tipo,"certificado_titular":b.certificado_titular,
    "certificado_emissora":b.certificado_emissora,"certificado_validade":b.certificado_validade,
    "certificado_arquivo":b.certificado_arquivo,
    "certificado_status":("metadados cadastrados — aguardando validação oficial" if (b.certificado_tipo or b.certificado_arquivo) else "não cadastrado"),
+   "pje_tribunal":pje_tribunal,"pje_login":pje_login,"pje_grau":pje_grau,"pje_url":pje_url,
+   "pje_certificado_tipo":pje_cert_tipo,"pje_certificado_validade":pje_validade,
+   "pje_status_cadastro":pje_status_cadastro,"pje_status":pje_status,
    "token_salvo":bool(b.token_api.strip()),"observacao":b.observacao,
-   "aviso_seguranca":"Token guardado cifrado no sistema e nunca exibido. Certificado: só metadados (nome do arquivo/titular/validade); senha e arquivo PFX/P12 nunca pelo chat/WhatsApp — A1/A3 só em cofre/assinador autorizado e tribunais/CNJ só com credenciamento oficial."}
+   "aviso_seguranca":"Token guardado cifrado no sistema e nunca exibido. PJe e certificado: só tribunal/login/tipo A1 ou A3/validade/status; nunca cadastre senha nem arquivo PFX/P12 — A1/A3 só em cofre/assinador autorizado e tribunais/CNJ só com credenciamento oficial."}
   if b.token_api.strip():d["token_enc"]=FERNET.encrypt(b.token_api.strip().encode()).decode()
   r=Record(tenant_id=tid,module="advogados",data=json.dumps(d,ensure_ascii=False));s.add(r);s.flush()
   if b.certificado_tipo or b.certificado_arquivo:

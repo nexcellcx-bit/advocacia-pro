@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.16.1"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.17.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.16.1"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.17.0"]:
   assert txt in page,txt
 
 
@@ -407,7 +407,7 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.16.1"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.17.0"]:assert txt in page,txt
 
 def test_whatsapp_linha_pro_qr_fila_automacoes():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
@@ -428,7 +428,7 @@ def test_whatsapp_linha_pro_qr_fila_automacoes():
  c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
  page=c.get("/").text
  for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.16.1"]:assert txt in page,txt
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.17.0"]:assert txt in page,txt
 
 def test_advogado_cadastro_rico_gravar():
  import random
@@ -437,9 +437,19 @@ def test_advogado_cadastro_rico_gravar():
  d=c.post("/api/advogados/incluir",json={"nome":"Dra Cadastro Rico","whatsapp":"99988887777","oab":oab,"seccional":"ma",
   "email":"rica@escritorio.com","endereco":"Rua A, 10","cidade":"Caxias","uf":"MA",
   "tribunais":"DataJud/CNJ, DJEN/CNJ, TJMA","certificado_tipo":"A1 (arquivo PFX/P12)",
-  "certificado_arquivo":"certificado.pfx","certificado_validade":"2027-12-31","token_api":"token-secreto-teste"},headers=h)
+  "certificado_arquivo":"certificado.pfx","certificado_validade":"2027-12-31","token_api":"token-secreto-teste",
+  "pje_tribunal":"TJMA","pje_login":"dra.rica","pje_grau":"1º e 2º graus",
+  "pje_url":"https://pje.tjma.jus.br","pje_certificado_tipo":"A3",
+  "pje_certificado_validade":"2099-12-31","pje_status_cadastro":"credenciado — conferido pelo advogado"},headers=h)
  assert d.status_code==201,d.text;j=d.json()
  assert j["whatsapp"]=="(99) 98888-7777" and j["seccional"]=="MA" and j["token_salvo"]
+ assert j["pje_tribunal"]=="TJMA" and j["pje_login"]=="dra.rica" and j["pje_certificado_tipo"]=="A3"
+ assert j["pje_status"]=="credenciado — conferido pelo advogado" and "PJe" in j["tribunais"]
+ assert "pje_senha" not in j and "pje_pfx" not in j
+ com_senha=c.post("/api/advogados/incluir",json={"nome":"Dr PJe Senha","pje_tribunal":"TJMA","pje_login":"dr","pje_senha":"nao-guardar"},headers=h)
+ assert com_senha.status_code==400 and "Não cadastre senha" in com_senha.text
+ url_falsa=c.post("/api/advogados/incluir",json={"nome":"Dr PJe Url","pje_tribunal":"TJMA","pje_login":"dr","pje_url":"https://exemplo.com/pje"},headers=h)
+ assert url_falsa.status_code==400
  assert "token_enc" not in j and "token-secreto-teste" not in str(j)
  dup=c.post("/api/advogados/incluir",json={"nome":"Outra Advogada","oab":oab,"seccional":"MA"},headers=h)
  assert dup.status_code==409
@@ -449,7 +459,7 @@ def test_advogado_cadastro_rico_gravar():
  assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
  page=c.get("/").text
  for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
-  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.16.1"]:assert txt in page,txt
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","PJe — cadastro do advogado","Tribunal do PJe","Login do PJe (sem a senha)","Certificado do PJe","Validade do certificado do PJe","Status do cadastro no PJe","Não digite a senha","Links principais dos tribunais","https://pje.tjma.jus.br/pje/login.seam","https://pje2.tjma.jus.br/pje2g/login.seam","https://pje1g.trf1.jus.br/pje/login.seam","https://trt16.jus.br/pje","https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads","token/cartão A3 conectado","login <b>não é automático</b>","Abrir PJe do tribunal","botaoAbrirPJe","advogadoPJeCadastrado","PJe cadastrado de","usa o PJe cadastrado do advogado","Anexar certificado","Token da API","v4.17.0"]:assert txt in page,txt
 
 def test_peca_anexo_editor_ia_rafael():
  import base64,io,zipfile
@@ -480,4 +490,4 @@ def test_peca_anexo_editor_ia_rafael():
  with zipfile.ZipFile(io.BytesIO(exp.content)) as z:assert "Texto final" in z.read("word/document.xml").decode()
  txt=c.get(f"/api/pecas/{pid}/exportar?formato=txt",headers=h);assert "Texto final" in txt.text
  page=c.get("/").text
- for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.16.1"]:assert t in page,t
+ for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.17.0"]:assert t in page,t

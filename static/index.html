@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.16.1</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.17.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -84,7 +84,7 @@ const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],[
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
-clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','cep','endereco','cidade','uf','tribunais','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','observacao'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','cep','endereco','cidade','uf','tribunais','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','pje_tribunal','pje_login','pje_grau','pje_url','pje_certificado_tipo','pje_certificado_validade','pje_status_cadastro','pje_status','observacao'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
 agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','situacao_reu','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','cliente_id','advogado','advogado_id','tipo','categoria','tipo_acao','processo','abrangencia','forma_pagamento','valor','entrada','parcelas','vencimento','assinatura','status','observacao'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
@@ -196,6 +196,51 @@ async function conferirPushDiario(){try{
  let av=envio.vespera;if(reg&&d.total>0){bipAlerta();await reg.showNotification(d.titulo,
   {body:d.corpo,icon:'/icon.svg',badge:'/icon.svg',vibrate:[200,100,200,100,300],tag:'advocacia-pro-diario',renotify:true})}
 }catch(e){}}
+
+const PJE_LINKS={
+'TJMA':[['1º grau','https://pje.tjma.jus.br/pje/login.seam'],['2º grau','https://pje2.tjma.jus.br/pje2g/login.seam']],
+'TRF1':[['1º grau','https://pje1g.trf1.jus.br/pje/login.seam'],['2º grau','https://pje2g.trf1.jus.br/pje/login.seam']],
+'TRT16':[['Acesso PDPJ','https://trt16.jus.br/pje']],
+'TJPI':[['1º grau','https://pje.tjpi.jus.br/1g/login.seam'],['2º grau','https://pje.tjpi.jus.br/2g/login.seam']],
+'TJCE':[['1º grau','https://pje.tjce.jus.br/pje1grau/login.seam'],['2º grau','https://pje.tjce.jus.br/pje2grau/login.seam']],
+'TJPA':[['1º grau','https://pje.tjpa.jus.br/pje/login.seam'],['2º grau','https://pje.tjpa.jus.br/pje-2g/']],
+'TJBA':[['1º grau','https://pje.tjba.jus.br/pje/login.seam'],['2º grau','https://pje2g.tjba.jus.br/pje/login.seam']],
+'TJDFT':[['1º grau','https://pje.tjdft.jus.br/pje/login.seam'],['2º grau','https://pje2i.tjdft.jus.br/pje/login.seam']],
+'TJMG':[['1º grau','https://pje.tjmg.jus.br/pje/login.seam'],['Turma Recursal','https://pjerecursal.tjmg.jus.br/']]
+};
+function urlPJeOficial(url){try{let u=new URL(url);return u.protocol=='https:'&&u.hostname.endsWith('.jus.br')}catch(e){return false}}
+function linkPJeTribunal(tribunal,grau,urlAdvogado){
+ let t=String(tribunal||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ let opcoes=PJE_LINKS[t]||[];
+ let g=String(grau||'').toLowerCase();
+ let escolhido=opcoes.find(o=>g.includes('2')&&o[0].includes('2'))||opcoes.find(o=>g.includes('recursal')&&o[0].toLowerCase().includes('recursal'))||opcoes[0];
+ if(escolhido)return escolhido[1];
+ return urlPJeOficial(urlAdvogado)?urlAdvogado:'';
+}
+function advogadoPJeCadastrado(tribunal,grau){
+ let t=String(tribunal||'').toUpperCase().replace(/[^A-Z0-9]/g,'');let g=String(grau||'').toLowerCase();
+ let lista=(cache.advogados||[]).filter(a=>a.pje_tribunal&&String(a.pje_tribunal).toUpperCase().replace(/[^A-Z0-9]/g,'')==t);
+ return lista.find(a=>!g||String(a.pje_grau||'').toLowerCase().includes(g.includes('2')?'2':'1')||String(a.pje_grau||'').includes('1º e 2º'))||lista[0]||null;
+}
+function botaoAbrirPJe(tribunal,grau,numero,urlAdvogado){
+ let adv=advogadoPJeCadastrado(tribunal,grau);
+ let url=linkPJeTribunal(tribunal,grau,urlAdvogado||(adv&&adv.pje_url));
+ if(!url)return '<button type="button" class="sm ghost" onclick="alert(\'Cadastre o endereço oficial do PJe deste tribunal no cadastro do advogado.\')">⚖️ Abrir PJe do tribunal</button>';
+ let copia=numero?` onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(numero)}')"`:'';
+ return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"${copia} title="${adv?'PJe cadastrado de '+esc(adv.nome||'advogado')+(adv.pje_login?' · login '+esc(adv.pje_login):'')+(adv.pje_certificado_tipo?' · certificado '+esc(adv.pje_certificado_tipo):'')+'. ':''}Abre o PJe oficial do tribunal em nova aba. O login não é automático: entre com certificado/token instalado, CPF/senha ou gov.br, conforme o tribunal.${numero?' O número do processo é copiado para colar na consulta.':''}"><button type="button" class="sm gold">⚖️ Abrir PJe do tribunal</button></a>`;
+}
+function preencherPJeCadastro(tribunal,grau,url){
+ let t=document.getElementById('f_pje_tribunal'),g=document.getElementById('f_pje_grau'),u=document.getElementById('f_pje_url');
+ if(t)t.value=tribunal;if(g&&grau.includes('grau'))g.value=grau;if(u)u.value=url;
+ let trib=document.querySelector('.tribAdv[value="PJe"]');if(trib)trib.checked=true;
+}
+function linksPrincipaisPJe(){
+ return '<div class="card" style="margin:10px 0"><h5 style="margin:4px 0">🔗 Links principais dos tribunais — PJe oficial</h5>'+
+ '<p class="mut">Toque no tribunal para <b>preencher o cadastro e abrir o PJe oficial</b> em nova aba. Para acessar com certificado, deixe o <b>token/cartão A3 conectado</b> ou o certificado A1 instalado e o <b>PJeOffice Pro</b> instalado/aberto no computador. O login <b>não é automático</b>: o advogado entra no tribunal com certificado, CPF/senha ou gov.br e confirma o código de segurança quando pedido.</p>'+
+ Object.entries(PJE_LINKS).map(([t,opcoes])=>'<p style="margin:7px 0"><b>'+t+'</b> '+opcoes.map(([grau,url])=>`<a href="${url}" target="_blank" rel="noopener noreferrer" onclick="preencherPJeCadastro('${t}','${grau}','${url}')"><button type="button" class="sm gold">⚖️ ${t} · ${grau}</button></a>`).join(' ')+'</p>').join('')+
+ '<p><a href="https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads" target="_blank" rel="noopener noreferrer"><button type="button" class="sm">⬇ Baixar PJeOffice Pro oficial</button></a> '+
+ '<span class="mut">Instale também o driver do token/cartão indicado pela certificadora. Nunca digite a senha do certificado neste sistema.</span></p></div>';
+}
 async function abrir(m){mod=m;editId=null;document.body.classList.remove('menuaberto');
 document.querySelectorAll('#menu button').forEach((b,i)=>b.className=MODS[i][0]==m?'on':'');
 try{
@@ -213,8 +258,8 @@ conteudo.innerHTML=`<div class="grid">${cards.map(c=>`<div class="card click" on
 <div class="card"><h3>📅 Agenda de hoje</h3>${d.compromissos_hoje.map(x=>`<p>${esc(x.hora||'')} — ${esc(x.titulo)}</p>`).join('')||'Sem compromissos hoje.'}
 <h3>⏰ Prazos próximos</h3>${d.prazos_proximos.map(x=>`<p>${dbr(x.data)} — ${esc(x.titulo)}</p>`).join('')||'Nenhum prazo cadastrado.'}
 <h3>Processos por área</h3>${Object.entries(d.areas).map(([k,v])=>`<p>${esc(k)} <span style="display:inline-block;background:var(--gold);height:14px;width:${Math.min(v*30,300)}px"></span> ${v}</p>`).join('')||'Sem processos.'}</div>`;statusPush();return}
-if(m=='consulta_processual'){conteudo.innerHTML=`<div class="card"><h3>🔎 CONSULTA PROCESSUAL</h3>
-<p class="mut">Varredura <b>nacional</b> nas fontes oficiais (<b>DJEN/CNJ</b> publicações de TJ, TRF, TRT, STJ e demais tribunais + <b>DataJud/CNJ</b> capa e movimentações), igual à consulta do cadastro do cliente. Selecione o <b>estado</b> para destacar e aprofundar a varredura nele — todas as varas: <b>cíveis, criminais</b> e demais áreas — sem deixar de mostrar o restante do país. Alerta de <b>mandado de prisão</b> em vermelho.</p>
+if(m=='consulta_processual'){try{let advPje=await api('/api/registros/advogados');cache.advogados=advPje.items}catch(e){}conteudo.innerHTML=`<div class="card"><h3>🔎 CONSULTA PROCESSUAL</h3>
+<p class="mut">Varredura <b>nacional</b> nas fontes oficiais (<b>DJEN/CNJ</b> publicações de TJ, TRF, TRT, STJ e demais tribunais + <b>DataJud/CNJ</b> capa e movimentações), igual à consulta do cadastro do cliente. Selecione o <b>estado</b> para destacar e aprofundar a varredura nele — todas as varas: <b>cíveis, criminais</b> e demais áreas — sem deixar de mostrar o restante do país. Alerta de <b>mandado de prisão</b> em vermelho. Em cada processo, o botão <b>⚖️ Abrir PJe do tribunal</b> usa o PJe cadastrado do advogado (tribunal/grau) e copia o número CNJ; o login é feito no tribunal com certificado/token, sem login automático.</p>
 <div class="grid"><div><label style="display:block;margin:8px 0"><b>Nome completo</b><input id="cp_nome" placeholder="Ex.: Maria da Silva"></label></div>
 <div><label style="display:block;margin:8px 0"><b>CPF / CNPJ</b><input id="cp_documento" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label></div></div>
 <label style="display:block;margin:8px 0"><b>Estado da consulta</b><select id="cp_estado"><option value="">🇧🇷 Nacional — todos os estados</option>${ESTADOS_BR.map(e=>`<option value="${e[0]}">${e[0]} — ${e[1]}</option>`).join('')}</select></label>
@@ -263,7 +308,7 @@ conteudo.innerHTML=`<div class="card"><h3>📚 Biblioteca de modelos</h3><p clas
 <button class="gold" onclick="preencherModelo()">Preencher modelo</button> <button onclick="baixarModelo()">⬇ Baixar texto</button><pre id="modOut"></pre></div>`;return}
 let d=await api('/api/registros/'+m);cache[m]=d.items;
 
-if(m=='processos'){let cli=await api('/api/registros/clientes');let adv=await api('/api/registros/advogados');cache.clientes=cli.items;
+if(m=='processos'){let cli=await api('/api/registros/clientes');let adv=await api('/api/registros/advogados');cache.clientes=cli.items;cache.advogados=adv.items;
 let sel=(id,label,opts)=>`<label style="display:block;margin:8px 0"><b>${label}</b><select id="f_${id}">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
 conteudo.innerHTML=`<div class="card"><h3>⚖️ Processos</h3>
 <button class="gold" onclick="document.getElementById('formProc').classList.toggle('hidden')">＋ Adicionar processo</button>
@@ -329,9 +374,9 @@ ${sel('status','Status',['em andamento','ativo','suspenso','encerrado','arquivad
 <div id="rafaelOut"></div></div>
 <div id="listaProc">${d.items.map(x=>`<div class="card procCard" data-busca="${esc(((x.numero_cnj||'')+' '+(x.cliente||'')+' '+(x.parte_contraria||'')+' '+(x.tribunal||'')).toLowerCase())}" data-status="${esc(x.status||'')}" data-area="${esc(x.area||'')}">
 <b>⚖️ ${esc(x.numero_cnj||'Processo #'+x.id)}</b><br><span class="mut">${esc(x.cliente||'')} · ${esc(x.area||'')} · ${esc(x.fase||'')} · <b>${esc(x.status||'em andamento')}</b><br>${esc(x.tribunal||'')} ${esc(x.comarca||'')} ${esc(x.vara||'')}</span>
-<br><button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button>
+<br><button class="sm gold" onclick="abrirProcesso(${x.id})">Abrir processo</button> ${botaoAbrirPJe(x.tribunal,x.instancia,x.numero_cnj,((cache.advogados||[]).find(a=>String(x.advogado_responsavel||'').startsWith(a.nome||'§'))||{}).pje_url)}
 <details style="display:inline-block"><summary>⋯ Mais ações</summary><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></details></div>`).join('')||'<div class="card">Nenhum processo cadastrado. Toque em ＋ Adicionar processo.</div>'}</div>`;carregarAnexosPecas();return}
-if(m=='clientes'){let procs=await api('/api/registros/processos');let fins=await api('/api/registros/financeiro');
+if(m=='clientes'){let procs=await api('/api/registros/processos');let fins=await api('/api/registros/financeiro');try{let advPje=await api('/api/registros/advogados');cache.advogados=advPje.items}catch(e){}
 conteudo.innerHTML=`<div class="card"><h3>👥 Clientes</h3><button class="gold" onclick="document.getElementById('formCli').classList.toggle('hidden')">＋ Adicionar cliente</button>
 <input id="buscaCli" placeholder="Pesquisar nome, CPF/CNPJ ou processo" oninput="filtrarClientes()">
 <div id="formCli" class="hidden">${formCliente()}
@@ -516,6 +561,17 @@ ${campoAdv('escritorio','Escritório','Nome/endereço do escritório')}
 ${trib.map(t=>`<label style="display:inline-block;margin:4px 10px 4px 0"><input type="checkbox" class="tribAdv" value="${t}" style="width:auto"> ${t}</label>`).join('')}
 <input id="f_tribunais" type="hidden">
 <label style="display:block;margin:8px 0"><b>Permissões de acesso</b><select id="f_permissoes"><option>Advogado</option><option>Sócio</option><option>Administrador do escritório</option><option>Somente consulta</option></select></label>
+<h4>⚖️ PJe — cadastro do advogado</h4>
+<p class="mut">Cadastre o <b>PJe do tribunal</b> usado pelo advogado: tribunal, login, grau, certificado <b>A1 ou A3</b>, validade e status. <b>Não digite a senha e não anexe arquivo PFX/P12.</b> O acesso ao PJe continua sendo feito no endereço oficial do tribunal, com o certificado do advogado.</p>
+${linksPrincipaisPJe()}
+<div class="grid"><label style="display:block;margin:8px 0"><b>Tribunal do PJe</b><select id="f_pje_tribunal"><option value="">Não cadastrar agora</option><option>TJMA</option><option>TRF1</option><option>TRT16</option><option>TJPI</option><option>TJCE</option><option>TJPA</option><option>TJBA</option><option>TJDFT</option><option>TJMG</option><option>Outro tribunal</option></select></label>
+${campoAdv('pje_login','Login do PJe (sem a senha)','CPF, e-mail ou identificação do advogado')}</div>
+<div class="grid"><label style="display:block;margin:8px 0"><b>Grau</b><select id="f_pje_grau"><option value="">Selecione</option><option>1º grau</option><option>2º grau</option><option>1º e 2º graus</option></select></label>
+<label style="display:block;margin:8px 0"><b>Certificado do PJe</b><select id="f_pje_certificado_tipo"><option value="">Selecione</option><option value="A1">A1</option><option value="A3">A3</option></select></label></div>
+<div class="grid">${campoAdv('pje_certificado_validade','Validade do certificado do PJe','','date')}
+<label style="display:block;margin:8px 0"><b>Status do cadastro no PJe</b><select id="f_pje_status_cadastro"><option value="">Cadastrado — aguardando validação oficial</option><option value="cadastrado — aguardando validação oficial">Cadastrado — aguardando validação oficial</option><option value="aguardando credenciamento no tribunal">Aguardando credenciamento no tribunal</option><option value="credenciado — conferido pelo advogado">Credenciado — conferido pelo advogado</option><option value="suspenso/inativo">Suspenso/inativo</option></select></label></div>
+${campoAdv('pje_url','Endereço oficial do PJe (opcional)','https://pje.tribunal.jus.br','url')}
+<p class="mut">🔒 Segurança: este cadastro guarda só os dados de identificação e status. Senha, arquivo PFX/P12 e chave privada não são pedidos nem guardados aqui.</p>
 <h4>🔐 Certificado digital e token (seguro)</h4>
 <label style="display:block;margin:8px 0"><b>Tipo de certificado</b><select id="f_certificado_tipo"><option value="">Não cadastrar agora</option><option>A1 (arquivo PFX/P12)</option><option>A3 (token físico/cartão)</option><option>IDEIA CERT (privado, não ICP-Brasil)</option><option>Outro</option></select></label>
 <div class="grid">${campoAdv('certificado_titular','Titular do certificado','Nome como no certificado')}${campoAdv('certificado_emissora','Emissora / AC','Ex.: AC emissora')}</div>
@@ -531,8 +587,9 @@ ${trib.map(t=>`<label style="display:inline-block;margin:4px 10px 4px 0"><input 
 ${d.items.map(x=>`<p><b>⚖️ ${esc(x.nome||'')}</b>${x.oab?' · OAB '+esc(x.oab)+(x.seccional?'/'+esc(x.seccional):''):''}<br>
 <span class="mut">${esc(mascaraTel(x.whatsapp||x.telefone||''))} · ${esc(x.email||'')} · ${esc(x.especialidades||'')}<br>
 ${esc(x.endereco||'')} ${esc(x.cidade||'')}${x.uf?'/'+esc(x.uf):''}<br>
-🏛️ ${esc(x.tribunais||'tribunais não informados')} · 🔐 certificado: ${esc(x.certificado_status||x.certificado_tipo||'não cadastrado')} · 🔑 token: ${x.token_salvo?'salvo (cifrado)':'não salvo'}</span>
-<br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum advogado cadastrado ainda.'}</div>`;return}
+🏛️ ${esc(x.tribunais||'tribunais não informados')} · 🔐 certificado: ${esc(x.certificado_status||x.certificado_tipo||'não cadastrado')} · 🔑 token: ${x.token_salvo?'salvo (cifrado)':'não salvo'}<br>
+⚖️ <b>PJe:</b> ${x.pje_tribunal?esc(x.pje_tribunal)+(x.pje_grau?' · '+esc(x.pje_grau):'')+' · login '+esc(x.pje_login||'')+(x.pje_certificado_tipo?' · certificado '+esc(x.pje_certificado_tipo):'')+(x.pje_certificado_validade?' · validade '+esc(x.pje_certificado_validade):'')+' · <b>'+esc(x.pje_status||x.pje_status_cadastro||'cadastrado')+'</b>':'não cadastrado'}</span>
+<br>${x.pje_tribunal?botaoAbrirPJe(x.pje_tribunal,x.pje_grau,'',x.pje_url)+' ':''}<button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum advogado cadastrado ainda.'}</div>`;return}
 if(m=='whatsapp'){let w=await api('/api/whatsapp/status');let cli=await api('/api/registros/clientes');cache.clientes=cli.items;cache.whatsapp=w;
 let qrHtml=w.qr?(String(w.qr).startsWith('data:')||String(w.qr).startsWith('http')?`<img alt="QR Code WhatsApp" style="max-width:280px;width:100%" src="${esc(w.qr)}">`:`<pre style="word-break:break-all">${esc(w.qr)}</pre>`):'';
 conteudo.innerHTML=`<div class="card"><h3>💬 WhatsApp — modo linha PRO (QR Code, sessão, fila e automações)</h3>
@@ -616,7 +673,7 @@ async function abrirProcesso(id){procAtual=await api('/api/processos/'+id);abaPr
 function renderProcesso(){let d=procAtual,p=d.processo;
 let abas=[['resumo','Resumo'],['dados','Dados'],['timeline','Linha do tempo'],['movimentacoes','Movimentações'],['publicacoes','Publicações'],['documentos','Documentos/Anexos'],['agenda','Prazos/Audiências'],['financeiro','Financeiro'],['tarefas','Tarefas'],['ia','IA']];
 let corpo='';
-if(abaProc=='resumo')corpo=`<p><b>Cliente:</b> ${esc(p.cliente||'')} · <b>Parte contrária:</b> ${esc(p.parte_contraria||'')}</p><p><b>Área:</b> ${esc(p.area||'')} · <b>Fase:</b> ${esc(p.fase||'')} · <b>Status:</b> ${esc(p.status||'')}</p><p><b>Valor da causa:</b> ${esc(p.valor_causa||'')}</p><button onclick="window.print()">🖨️ Imprimir resumo</button>`;
+if(abaProc=='resumo')corpo=`<p><b>Cliente:</b> ${esc(p.cliente||'')} · <b>Parte contrária:</b> ${esc(p.parte_contraria||'')}</p><p><b>Área:</b> ${esc(p.area||'')} · <b>Fase:</b> ${esc(p.fase||'')} · <b>Status:</b> ${esc(p.status||'')}</p><p><b>Valor da causa:</b> ${esc(p.valor_causa||'')}</p><button onclick="window.print()">🖨️ Imprimir resumo</button> ${botaoAbrirPJe(p.tribunal,p.instancia,p.numero_cnj,'')} <span class="mut">Abre o tribunal oficial e copia o número; login com certificado/token no PJe, sem login automático.</span>`;
 else if(abaProc=='dados')corpo=Object.entries(p).filter(([k])=>!['id','module'].includes(k)).map(([k,v])=>`<p><span class="mut">${esc(k.replaceAll('_',' '))}:</span> ${esc(v)}</p>`).join('');
 else if(abaProc=='timeline')corpo=d.timeline.map(x=>`<p>📌 <b>${dbr(x.data)}</b> — ${esc(x.titulo)}<br><span class="mut">${esc(x.detalhe||'')}</span></p>`).join('')||'Sem eventos. Cadastre movimentações.';
 else if(abaProc=='documentos')corpo=(d.documentos.map(x=>`<p>📄 <b>${esc(x.titulo||'')}</b><br>${esc(x.conteudo||'')}</p>`).join('')||'')+
@@ -851,7 +908,7 @@ complementos:(m.complementosTabelados||[]).slice(0,4).map(cp=>[cp.descricao||cp.
 }catch(e){}}))}
 return{djen,datajud}}
 function cartaoProcessoConsulta(pr,i){
-return '<div class="card" style="margin:10px 0"><p style="margin:0">⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+(pr.uf?' ('+esc(pr.uf)+')':'')+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · <b>'+esc(pr.area_vara)+'</b>':'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?' · última movimentação: '+esc(dbr(pr.movimentos[0].data))+' '+esc(pr.movimentos[0].nome):'')+'</span></p><button type="button" class="gold sm" style="margin-top:8px" onclick="alternarDetalheProc('+i+',this)">🔎 Detalhar processo</button><div id="detProc'+i+'" style="display:none;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">'+detalheProcesso(pr)+'</div></div>'}
+return '<div class="card" style="margin:10px 0"><p style="margin:0">⚖️ <b>'+esc(pr.numero_formatado||pr.numero_cnj)+'</b> — '+esc(pr.tribunal)+(pr.uf?' ('+esc(pr.uf)+')':'')+' · '+esc(pr.classe_datajud||pr.classe||'')+(pr.area_vara?' · <b>'+esc(pr.area_vara)+'</b>':'')+(pr.orgao_julgador?' · '+esc(pr.orgao_julgador):'')+'<br><span class="mut">última publicação '+esc(dbr(pr.ultima_publicacao)||'-')+' · '+pr.publicacoes+' publicação(ões)'+(pr.movimentos&&pr.movimentos.length?' · última movimentação: '+esc(dbr(pr.movimentos[0].data))+' '+esc(pr.movimentos[0].nome):'')+'</span></p><button type="button" class="gold sm" style="margin-top:8px" onclick="alternarDetalheProc('+i+',this)">🔎 Detalhar processo</button> '+botaoAbrirPJe(pr.tribunal,pr.grau,pr.numero_formatado||pr.numero_cnj,'')+' '+botaoAbrirPJe(pr.tribunal,pr.grau,pr.numero_formatado||pr.numero_cnj,'')+'<div id="detProc'+i+'" style="display:none;border-top:1px solid var(--line);margin-top:10px;padding-top:6px">'+detalheProcesso(pr)+'</div></div>'}
 const ICONE_WHATSAPP='<svg width="18" height="18" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true" style="vertical-align:-3px"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3z"/></svg>';
 function botoesConsulta(){return '<p class="noprint"><button type="button" class="gold" onclick="imprimirConsultaProcessual()">📄 Gerar PDF</button> '+
 '<button type="button" onclick="whatsappConsultaProcessual()">'+ICONE_WHATSAPP+' Enviar pelo WhatsApp</button> '+
@@ -1090,7 +1147,7 @@ setTimeout(()=>abrir('whatsapp'),1200)}catch(e){alert(e.message)}}
 async function salvarAutomacoesWhatsApp(){let automacoes={};document.querySelectorAll('.waAuto').forEach(c=>automacoes[c.value]=c.checked);
 try{await api('/api/whatsapp/automacoes','PUT',{automacoes});alert('✅ Automações do WhatsApp salvas.')}catch(e){alert(e.message)}}
 
-async function gravarCadastroAdvogado(){let ids=['nome','cpf','oab','seccional','especialidades','escritorio','whatsapp','email','cep','endereco','cidade','uf','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','token_api','observacao'];
+async function gravarCadastroAdvogado(){let ids=['nome','cpf','oab','seccional','especialidades','escritorio','whatsapp','email','cep','endereco','cidade','uf','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','pje_tribunal','pje_login','pje_grau','pje_url','pje_certificado_tipo','pje_certificado_validade','pje_status_cadastro','token_api','observacao'];
 let data={};ids.forEach(c=>{let el=document.getElementById('f_'+c);data[c]=el?el.value:''});
 data.telefone=data.whatsapp;data.tribunais=[...document.querySelectorAll('.tribAdv:checked')].map(c=>c.value).join(', ');
 if(!data.nome.trim()||data.nome.trim().split(/\s+/).length<2)return alert('Informe o nome completo do advogado.');
