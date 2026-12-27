@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.14.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.15.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -141,7 +141,10 @@ def cadastro(b:Cadastro,request:Request):
   u=User(username=email,name=b.nome.strip(),email=email,whatsapp=whats,company=b.empresa.strip(),password_hash=hp(b.senha),role="Cliente",trial_expires_at=now()+timedelta(days=14))
   s.add(u);s.flush();u.tenant_id=u.id;s.add(Idea(user_id=u.id,tenant_id=u.id,texto=b.desejo.strip()));s.commit();attempts[chave].append(agora);return payload(u)
 def rec(r):
- d=json.loads(r.data or "{}");d.update({"id":r.id,"module":r.module});return d
+ d=json.loads(r.data or "{}");
+ for k in list(d):
+  if k in ("token_enc","senha","password","chave_privada"):d.pop(k)
+ d.update({"id":r.id,"module":r.module});return d
 @app.get("/api/dashboard")
 def dashboard(authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p)
@@ -969,6 +972,54 @@ def whatsapp_automacoes_salvar(b:WhatsAppAutomacoesIn,authorization:str|None=Hea
   r.data=json.dumps({"automacoes":auto},ensure_ascii=False)
   audit(s,p,"whatsapp automacoes",json.dumps(auto));s.commit()
   return {"ok":True,"automacoes":auto,"rotulos_automacoes":WA_AUTOMACOES}
+
+
+class AdvogadoIn(BaseModel):
+ nome:str;cpf:str="";oab:str="";seccional:str="";especialidades:str="";escritorio:str=""
+ telefone:str="";whatsapp:str="";email:str="";cep:str="";endereco:str="";cidade:str="";uf:str=""
+ tribunais:str="";permissoes:str="";certificado_tipo:str="";certificado_titular:str=""
+ certificado_emissora:str="";certificado_validade:str="";certificado_arquivo:str=""
+ token_api:str="";observacao:str=""
+@app.post("/api/advogados/incluir",status_code=201)
+def advogado_incluir(b:AdvogadoIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"advogados",True);tid=tenant(p)
+ nome=b.nome.strip()
+ if len(nome.split())<2:raise HTTPException(400,"Informe o nome completo do advogado.")
+ whats=re.sub(r"\D","",b.whatsapp or b.telefone)
+ if whats.startswith("55") and len(whats) in (12,13):whats=whats[2:]
+ if whats and len(whats) not in (10,11):raise HTTPException(400,"WhatsApp com DDD: (99) 99999-9999.")
+ whats_fmt=f"({whats[:2]}) {whats[2:-4]}-{whats[-4:]}" if len(whats) in (10,11) else ""
+ oab=re.sub(r"\D","",b.oab);sec=b.seccional.strip().upper()
+ if b.oab and not oab:raise HTTPException(400,"Número da OAB só com números.")
+ if sec and not re.fullmatch(r"[A-Z]{2}",sec):raise HTTPException(400,"Seccional é a UF com 2 letras (ex.: MA).")
+ if b.email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",b.email.strip()):raise HTTPException(400,"E-mail inválido.")
+ cpf=re.sub(r"\D","",b.cpf)
+ if cpf and len(cpf)!=11:raise HTTPException(400,"CPF com 11 números.")
+ with Session() as s:
+  if oab and sec:
+   for r in s.query(Record).filter_by(tenant_id=tid,module="advogados").all():
+    d=json.loads(r.data)
+    if re.sub(r"\D","",str(d.get("oab") or ""))==oab and str(d.get("seccional") or "").upper()==sec:
+     raise HTTPException(409,"Advogado já cadastrado com esta OAB/seccional.")
+  d={"nome":nome,"cpf":cpf,"oab":oab,"seccional":sec,"especialidades":b.especialidades,
+   "escritorio":b.escritorio,"telefone":whats_fmt,"whatsapp":whats_fmt,"email":b.email.strip().lower(),
+   "cep":b.cep,"endereco":b.endereco,"cidade":b.cidade,"uf":b.uf.strip().upper(),
+   "tribunais":b.tribunais,"permissoes":b.permissoes,
+   "certificado_tipo":b.certificado_tipo,"certificado_titular":b.certificado_titular,
+   "certificado_emissora":b.certificado_emissora,"certificado_validade":b.certificado_validade,
+   "certificado_arquivo":b.certificado_arquivo,
+   "certificado_status":("metadados cadastrados — aguardando validação oficial" if (b.certificado_tipo or b.certificado_arquivo) else "não cadastrado"),
+   "token_salvo":bool(b.token_api.strip()),"observacao":b.observacao,
+   "aviso_seguranca":"Token guardado cifrado no sistema e nunca exibido. Certificado: só metadados (nome do arquivo/titular/validade); senha e arquivo PFX/P12 nunca pelo chat/WhatsApp — A1/A3 só em cofre/assinador autorizado e tribunais/CNJ só com credenciamento oficial."}
+  if b.token_api.strip():d["token_enc"]=FERNET.encrypt(b.token_api.strip().encode()).decode()
+  r=Record(tenant_id=tid,module="advogados",data=json.dumps(d,ensure_ascii=False));s.add(r);s.flush()
+  if b.certificado_tipo or b.certificado_arquivo:
+   s.add(Record(tenant_id=tid,module="certificados",data=json.dumps(
+    {"advogado":nome,"advogado_id":r.id,"tipo":b.certificado_tipo,"titular":b.certificado_titular or nome,
+     "emissora":b.certificado_emissora,"validade":b.certificado_validade,"arquivo":b.certificado_arquivo,
+     "status":"metadados cadastrados — aguardando validação oficial"},ensure_ascii=False)))
+  audit(s,p,"advogado incluir",f"{nome} OAB {oab}/{sec}");s.commit()
+  out=rec(r);out["aviso"]=d["aviso_seguranca"];return out
 
 @app.get("/api/clientes/{cid}/central")
 def cliente_central(cid:int,authorization:str|None=Header(None)):

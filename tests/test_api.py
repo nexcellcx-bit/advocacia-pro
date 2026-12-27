@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.14.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.15.0"]:
   assert txt in page,txt
 
 
@@ -407,7 +407,7 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.14.0"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.15.0"]:assert txt in page,txt
 
 def test_whatsapp_linha_pro_qr_fila_automacoes():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
@@ -428,4 +428,25 @@ def test_whatsapp_linha_pro_qr_fila_automacoes():
  c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
  page=c.get("/").text
  for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.14.0"]:assert txt in page,txt
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.15.0"]:assert txt in page,txt
+
+def test_advogado_cadastro_rico_gravar():
+ import random
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ oab=str(random.randint(100000,999999))
+ d=c.post("/api/advogados/incluir",json={"nome":"Dra Cadastro Rico","whatsapp":"99988887777","oab":oab,"seccional":"ma",
+  "email":"rica@escritorio.com","endereco":"Rua A, 10","cidade":"Caxias","uf":"MA",
+  "tribunais":"DataJud/CNJ, DJEN/CNJ, TJMA","certificado_tipo":"A1 (arquivo PFX/P12)",
+  "certificado_arquivo":"certificado.pfx","certificado_validade":"2027-12-31","token_api":"token-secreto-teste"},headers=h)
+ assert d.status_code==201,d.text;j=d.json()
+ assert j["whatsapp"]=="(99) 98888-7777" and j["seccional"]=="MA" and j["token_salvo"]
+ assert "token_enc" not in j and "token-secreto-teste" not in str(j)
+ dup=c.post("/api/advogados/incluir",json={"nome":"Outra Advogada","oab":oab,"seccional":"MA"},headers=h)
+ assert dup.status_code==409
+ lista=c.get("/api/registros/advogados",headers=h).json()["items"]
+ assert all("token_enc" not in x for x in lista)
+ certs=c.get("/api/registros/certificados",headers=h).json()["items"]
+ assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
+ page=c.get("/").text
+ for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","Anexar certificado","Token da API","v4.15.0"]:assert txt in page,txt

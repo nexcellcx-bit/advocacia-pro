@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.14.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.15.0</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -81,7 +81,7 @@ const MODS=[['dashboard','🏠 Visão geral'],['processos','⚖️ Processos'],[
 const CAMPOS={processos:['numero_cnj','cliente','cliente_id','parte_contraria','advogado_responsavel','tribunal','comarca','vara','instancia','area','classe','assunto','valor_causa','data_distribuicao','fase','status','observacao'],
 atendimentos:['nome','origem','responsavel','etapa','whatsapp','observacao'],publicacoes:['processo','tribunal','data','tipo','resumo','prazo'],
 whatsapp:['cliente','telefone','mensagem','status'],suporte:['assunto','descricao','status'],
-clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','tribunais','permissoes'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
+clientes:['nome','tipo','documento','rg','nascimento','estado_civil','profissao','nacionalidade','cep','endereco','telefone','whatsapp','email','advogado_responsavel','representante','foto','documentos','observacao'],advogados:['nome','cpf','oab','seccional','especialidades','escritorio','telefone','whatsapp','email','cep','endereco','cidade','uf','tribunais','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','observacao'],certificados:['advogado','tipo','titular','emissora','validade','status','observacao'],execucao_penal:['cliente','cliente_id','advogado','advogado_id','processo','tribunal','comarca','vara','classe','crime','fase','situacao','atuacao','guia','pena_total','regime','detracao_meses','remicao_dias','pena_restante','progressao_estimativa','pedidos','status','honorarios','entrada','parcelas','vencimento','forma_pagamento','cidade','substabelecer','observacao'],contratos:['cliente','titulo','valor','status','conteudo'],modelos:['titulo','categoria','conteudo'],
 agenda:['titulo','tipo','data','hora','cliente','cliente_id','processo','processo_id','responsavel','advogado_id','advogado_oab','advogado_seccional','situacao_reu','prioridade','status','data_notificacao_oficial','data_prazo_defesa','data_audiencia','hora_audiencia','local','forma_audiencia','link_videoconferencia','aviso_vespera','observacao'],financeiro:['descricao','cliente','cliente_id','advogado','advogado_id','tipo','categoria','tipo_acao','processo','abrangencia','forma_pagamento','valor','entrada','parcelas','vencimento','assinatura','status','observacao'],
 documentos:['titulo','cliente','processo','tipo','conteudo'],movimentacoes:['processo','data','titulo','descricao'],tarefas:['titulo','processo','responsavel','data','status']};
 const ETAPAS=['Novo contato','Atendimento agendado','Em análise','Proposta enviada','Contrato assinado','Cliente ativo','Encerrado'];
@@ -90,7 +90,7 @@ if(d.length<=2)return d?'('+d:'';if(d.length<=6)return '('+d.slice(0,2)+') '+d.s
 return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7)};
 document.addEventListener('input',e=>{let id=(e.target.id||'').toLowerCase(),ph=(e.target.placeholder||'').toLowerCase();
 if(/whats|telefone|celular|fone/.test(id+' '+ph))e.target.value=mascaraTel(e.target.value);
-if(id=='f_documento'||id=='cp_documento'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
+if(id=='f_documento'||id=='cp_documento'||id=='f_cpf'){let d=e.target.value.replace(/\D/g,'').slice(0,14);
 e.target.value=d.length<=11?d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2')
 :d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2')}
 if(id=='f_numero_cnj'||id=='f_processo')e.target.value=mascaraCnj(e.target.value);
@@ -460,6 +460,41 @@ ${selF('assinatura','Como o cliente vai assinar',['digital','manual'])}
 ${d.items.map(x=>`<p><b>${esc(x.descricao||'Lançamento')}</b> · ${esc(x.cliente||'')}<br><span class="mut">${esc(x.tipo_acao||x.categoria||'')} ${x.abrangencia?'· '+esc(x.abrangencia):''} · <b>${brl(x.valor)}</b> · ${esc(x.forma_pagamento||'')} · <b>${esc(x.status||'')}</b>${x.vencimento?' · venc. '+esc(x.vencimento):''}</span>
 <br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum lançamento ainda.'}</div>`;filtrarClientesHonorarios();return}
 
+
+if(m=='advogados'){let campoAdv=(id,label,ph,tipo)=>`<label style="display:block;margin:8px 0"><b>${label}</b><input id="f_${id}" ${tipo?`type="${tipo}"`:''} placeholder="${ph||''}"></label>`;
+let trib=['DataJud/CNJ','DJEN/CNJ','PJe','eproc','e-SAJ','Projudi','Domicílio Judicial Eletrônico','TJMA','TRF1','TRT16','STJ','STF'];
+conteudo.innerHTML=`<div class="card"><h3>⚖️ Advogados / OAB — cadastro completo</h3>
+<p class="mut">Cadastre o advogado com nome, WhatsApp, OAB, endereço, tribunais/CNJ e certificado. <b>Token</b> fica cifrado no sistema e nunca é exibido. <b>Certificado:</b> anexe só para registrar nome do arquivo/titular/validade — senha e arquivo PFX/P12 nunca pelo chat/WhatsApp; A1/A3 só em cofre/assinador autorizado.</p>
+<h4>👨‍⚖️ Dados do advogado</h4>
+${campoAdv('nome','Nome completo *','Ex.: Dra. Maria da Silva')}
+<div class="grid">${campoAdv('cpf','CPF','000.000.000-00')}${campoAdv('whatsapp','WhatsApp (99) 99999-9999','(99) 99999-9999','tel')}</div>
+<div class="grid">${campoAdv('oab','Número da OAB','Ex.: 12345')}${campoAdv('seccional','Seccional (UF)','Ex.: MA')}</div>
+<div class="grid">${campoAdv('email','E-mail','advogado@escritorio.com.br','email')}${campoAdv('especialidades','Especialidades','Ex.: Criminal, Família')}</div>
+${campoAdv('escritorio','Escritório','Nome/endereço do escritório')}
+<h4>📍 Endereço</h4>
+<div class="grid">${campoAdv('cep','CEP','00000-000')}${campoAdv('cidade','Cidade','Ex.: Caxias')}</div>
+<div class="grid">${campoAdv('endereco','Endereço completo','Rua, número, bairro')}${campoAdv('uf','UF','MA')}</div>
+<h4>🏛️ Tribunais / CNJ que utiliza</h4>
+${trib.map(t=>`<label style="display:inline-block;margin:4px 10px 4px 0"><input type="checkbox" class="tribAdv" value="${t}" style="width:auto"> ${t}</label>`).join('')}
+<input id="f_tribunais" type="hidden">
+<label style="display:block;margin:8px 0"><b>Permissões de acesso</b><select id="f_permissoes"><option>Advogado</option><option>Sócio</option><option>Administrador do escritório</option><option>Somente consulta</option></select></label>
+<h4>🔐 Certificado digital e token (seguro)</h4>
+<label style="display:block;margin:8px 0"><b>Tipo de certificado</b><select id="f_certificado_tipo"><option value="">Não cadastrar agora</option><option>A1 (arquivo PFX/P12)</option><option>A3 (token físico/cartão)</option><option>IDEIA CERT (privado, não ICP-Brasil)</option><option>Outro</option></select></label>
+<div class="grid">${campoAdv('certificado_titular','Titular do certificado','Nome como no certificado')}${campoAdv('certificado_emissora','Emissora / AC','Ex.: AC emissora')}</div>
+<div class="grid">${campoAdv('certificado_validade','Validade do certificado','','date')}
+<label style="display:block;margin:8px 0"><b>📎 Anexar certificado (só registra o nome do arquivo)</b><input id="certificadoArquivo" type="file" accept=".pfx,.p12,.cer,.crt,.pem" onchange="document.getElementById('f_certificado_arquivo').value=this.files[0]?this.files[0].name:''"></label></div>
+<input id="f_certificado_arquivo" type="hidden">
+<label style="display:block;margin:8px 0"><b>🔑 Token da API (só dentro do sistema, cifrado)</b><input id="f_token_api" type="password" autocomplete="off" placeholder="Cole o token — ele não será exibido depois"></label>
+<p class="mut">⚠️ Nunca envie token, senha ou certificado pelo chat/WhatsApp. Tribunais/CNJ só funcionam com credenciamento oficial de cada fonte — o sistema mostra o status real.</p>
+<label style="display:block;margin:8px 0"><b>🔒 Observações</b><textarea id="f_observacao" placeholder="Anotações do advogado"></textarea></label>
+<button class="gold" style="width:100%;font-size:18px;padding:16px" onclick="gravarCadastroAdvogado()">💾 Gravar cadastro</button>
+<div id="advOut"></div></div>
+<div class="card"><h3>📋 Advogados cadastrados</h3>
+${d.items.map(x=>`<p><b>⚖️ ${esc(x.nome||'')}</b>${x.oab?' · OAB '+esc(x.oab)+(x.seccional?'/'+esc(x.seccional):''):''}<br>
+<span class="mut">${esc(mascaraTel(x.whatsapp||x.telefone||''))} · ${esc(x.email||'')} · ${esc(x.especialidades||'')}<br>
+${esc(x.endereco||'')} ${esc(x.cidade||'')}${x.uf?'/'+esc(x.uf):''}<br>
+🏛️ ${esc(x.tribunais||'tribunais não informados')} · 🔐 certificado: ${esc(x.certificado_status||x.certificado_tipo||'não cadastrado')} · 🔑 token: ${x.token_salvo?'salvo (cifrado)':'não salvo'}</span>
+<br><button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum advogado cadastrado ainda.'}</div>`;return}
 if(m=='whatsapp'){let w=await api('/api/whatsapp/status');let cli=await api('/api/registros/clientes');cache.clientes=cli.items;cache.whatsapp=w;
 let qrHtml=w.qr?(String(w.qr).startsWith('data:')||String(w.qr).startsWith('http')?`<img alt="QR Code WhatsApp" style="max-width:280px;width:100%" src="${esc(w.qr)}">`:`<pre style="word-break:break-all">${esc(w.qr)}</pre>`):'';
 conteudo.innerHTML=`<div class="card"><h3>💬 WhatsApp — modo linha PRO (QR Code, sessão, fila e automações)</h3>
@@ -949,6 +984,14 @@ document.getElementById('waOut').innerHTML='<p><b>Status: '+esc(d.status)+'</b>'
 setTimeout(()=>abrir('whatsapp'),1200)}catch(e){alert(e.message)}}
 async function salvarAutomacoesWhatsApp(){let automacoes={};document.querySelectorAll('.waAuto').forEach(c=>automacoes[c.value]=c.checked);
 try{await api('/api/whatsapp/automacoes','PUT',{automacoes});alert('✅ Automações do WhatsApp salvas.')}catch(e){alert(e.message)}}
+
+async function gravarCadastroAdvogado(){let ids=['nome','cpf','oab','seccional','especialidades','escritorio','whatsapp','email','cep','endereco','cidade','uf','permissoes','certificado_tipo','certificado_titular','certificado_emissora','certificado_validade','certificado_arquivo','token_api','observacao'];
+let data={};ids.forEach(c=>{let el=document.getElementById('f_'+c);data[c]=el?el.value:''});
+data.telefone=data.whatsapp;data.tribunais=[...document.querySelectorAll('.tribAdv:checked')].map(c=>c.value).join(', ');
+if(!data.nome.trim()||data.nome.trim().split(/\s+/).length<2)return alert('Informe o nome completo do advogado.');
+try{let d=await api('/api/advogados/incluir','POST',data);
+document.getElementById('advOut').innerHTML='<p><b>✅ Cadastro gravado: '+esc(d.nome)+'</b>'+(d.oab?' · OAB '+esc(d.oab)+(d.seccional?'/'+esc(d.seccional):''):'')+'<br><span class="mut">'+esc(d.aviso||'')+'</span></p>';
+setTimeout(()=>abrir('advogados'),1500)}catch(e){alert(e.message)}}
 function filtrarClientesAgenda(){let el=document.getElementById('buscaClienteAgenda');if(!el)return;let q=(el.value||'').toLowerCase();
 let lista=(cache.clientes||[]).filter(x=>!q||((x.nome||'')+' '+(x.documento||'')+' '+(x.telefone||'')+' '+(x.whatsapp||'')).toLowerCase().includes(q)).slice(0,20);
 document.getElementById('resultadosClienteAgenda').innerHTML=lista.map(x=>`<p><button type="button" class="sm gold" onclick="selecionarClienteAgenda(${x.id})">🔎 Selecionar</button> <b>${esc(x.nome||'')}</b> · ${esc(x.documento||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</p>`).join('')||'<p class="mut">Nenhum cliente encontrado. Cadastre o cliente em Clientes e volte para pesquisar com a lupa.</p>'}
