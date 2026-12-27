@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.11.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.12.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -1341,6 +1341,90 @@ def agenda_avisos_enviar(authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p);resultado=_enviar_vespera(tid=tid)
  return {**resultado,"avisos":_avisos_agenda(tid),
   "aviso":"Aviso de véspera enviado aos aparelhos com push ativo (uma vez por dia por agendamento). Aparelho local/sem push vê o aviso ao abrir o sistema, no sino de notificações. Servidor gratuito pode dormir: ao abrir, o sistema confere e avisa."}
+
+# ---- Publicações e intimações: quadro, importação DJEN, push automático ----
+class PubImportIn(BaseModel):djen:dict|None=None;cliente_id:int=0;advogado_id:int=0
+@app.get("/api/publicacoes/quadro")
+def publicacoes_quadro(authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"publicacoes");tid=tenant(p)
+ with Session() as s:
+  rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="publicacoes").all()]
+  advs=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="advogados").all()]
+  clis=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="clientes").all()]
+  integ=s.query(Integration).filter_by(tenant_id=tid,name="DJEN").first()
+  subs=s.query(PushSub).filter_by(tenant_id=tid,ativo=1).count()
+ rows.sort(key=lambda x:str(x.get("data") or ""),reverse=True)
+ novas=[x for x in rows if str(x.get("status") or "nova").lower() in ("nova","novo","não lida","nao lida")]
+ return {"items":rows,"total":len(rows),"novas":len(novas),
+  "advogados":[{"id":a["id"],"nome":a.get("nome") or "","oab":a.get("oab") or "","seccional":a.get("seccional") or "","email":a.get("email") or ""} for a in advs],
+  "clientes":[{"id":c["id"],"nome":c.get("nome") or "","whatsapp":c.get("whatsapp") or c.get("telefone") or "","email":c.get("email") or ""} for c in clis],
+  "config":{"email_advogado":integ.identifier if integ else "","token_salvo":bool(integ and integ.credentials_enc),
+   "status":integ.status if integ else "não conectado","aparelhos_push":subs},
+  "aviso":"Importação DJEN/CNJ pelo aparelho do advogado (IP brasileiro): publicações dos clientes/processos cadastrados e do advogado (nome/OAB). Push automático aos aparelhos cadastrados do cliente e do escritório. E-mail/token da API ficam cifrados no sistema, nunca no chat; integração só é considerada conectada após validação oficial."}
+@app.post("/api/publicacoes/importar-djen")
+def publicacoes_importar(b:PubImportIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"publicacoes",True);tid=tenant(p)
+ items=(b.djen or {}).get("items") if isinstance(b.djen,dict) else None
+ if not isinstance(items,list):raise HTTPException(400,"Nenhuma publicação do DJEN recebida. Toque em Importar do DJEN pelo aparelho do advogado.")
+ import hashlib as _hl
+ with Session() as s:
+  existentes=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="publicacoes").all()]
+  hashes={x.get("hash_djen") for x in existentes if x.get("hash_djen")}
+  clis=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="clientes").all()]
+  procs=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="processos").all()]
+  adv=None
+  if b.advogado_id:
+   ar=s.query(Record).filter_by(id=b.advogado_id,tenant_id=tid,module="advogados").first()
+   if ar:adv=rec(ar)
+  novas=[]
+  for it in items[:200]:
+   num=re.sub(r"\D","",str(it.get("numero_processo") or ""))
+   fmt=f"{num[:7]}-{num[7:9]}.{num[9:13]}.{num[13]}.{num[14:16]}.{num[16:]}" if len(num)==20 else str(it.get("numero_processo") or "")
+   data=str(it.get("data_disponibilizacao") or it.get("data") or "")[:10]
+   texto=str(it.get("texto") or "")
+   h=_hl.sha256(f"{num}|{data}|{texto[:300]}".encode()).hexdigest()
+   if h in hashes:continue
+   hashes.add(h)
+   proc=next((x for x in procs if re.sub(r"\D","",str(x.get("numero_cnj") or ""))==num),None)
+   nomes=[str(d.get("nome") or "") for d in (it.get("destinatarios") or []) if isinstance(d,dict)]
+   cli=None
+   if b.cliente_id:cli=next((c for c in clis if c["id"]==b.cliente_id),None)
+   if not cli and proc:cli=next((c for c in clis if str(c["id"])==str(proc.get("cliente_id") or "") or c.get("nome")==proc.get("cliente")),None)
+   if not cli:
+    for c in clis:
+     if c.get("nome") and any(c["nome"].lower() in n.lower() or n.lower() in c["nome"].lower() for n in nomes if n):cli=c;break
+   d={"processo":fmt,"processo_id":proc["id"] if proc else 0,"tribunal":it.get("siglaTribunal") or "",
+    "data":data,"tipo":it.get("tipoComunicacao") or "Publicação","orgao":it.get("nomeOrgao") or it.get("orgao") or "",
+    "classe":it.get("nomeClasse") or "","resumo":texto[:600],"texto":texto[:8000],"status":"nova","origem":"DJEN/CNJ",
+    "cliente":cli.get("nome") if cli else "","cliente_id":cli["id"] if cli else 0,
+    "cliente_whatsapp":(cli.get("whatsapp") or cli.get("telefone") or "") if cli else "",
+    "advogado":adv.get("nome") if adv else "","advogado_id":b.advogado_id or 0,
+    "advogado_oab":adv.get("oab") if adv else "","advogado_seccional":adv.get("seccional") if adv else "",
+    "hash_djen":h,"importado_em":now().isoformat()}
+   r=Record(tenant_id=tid,module="publicacoes",data=json.dumps(d,ensure_ascii=False));s.add(r);s.flush();novas.append(rec(r))
+  audit(s,p,"publicacoes importar DJEN",f"{len(novas)} novas de {len(items)}");s.commit()
+ # push automático: aparelhos do cliente da publicação + escritório (sem cliente)
+ detalhes=[];enviados=0
+ if novas:
+  with Session() as s:subs=s.query(PushSub).filter_by(tenant_id=tid,ativo=1).all()
+  for pub in novas[:20]:
+   titulo="📰 ADVOCACIA PRO — nova publicação/intimação"
+   corpo=f"{pub.get('cliente') or 'Escritório'} · {pub.get('tipo') or 'Publicação'} · Processo {pub.get('processo') or '-'} · {pub.get('tribunal') or ''} {_fmt_data_br(pub.get('data'))}. Toque para abrir o quadro de publicações."
+   alvo=[sub for sub in subs if not sub.cliente_id or str(sub.cliente_id)==str(pub.get("cliente_id") or "")]
+   for sub in alvo:
+    ok,det=_webpush_send(sub,titulo,corpo,"/?publicacoes=1");detalhes.append({"cliente":sub.cliente_nome or "escritório","publicacao_id":pub["id"],"ok":ok,"detalhe":det})
+    if ok:enviados+=1
+   with Session() as s2:
+    s2.add(PushNotif(tenant_id=tid,cliente_id=int(pub.get("cliente_id") or 0),cliente_nome=pub.get("cliente") or "",tipo=f"publicacao:{pub['id']}"[:30],titulo=titulo,corpo=corpo,data_ref=datetime.now(FORTALEZA).date().isoformat()));s2.commit()
+ return {"ok":True,"recebidas":len(items),"novas":len(novas),"items":novas,"push_enviados":enviados,"push_detalhes":detalhes,
+  "aviso":f"{len(novas)} publicação(ões) nova(s) importada(s) do DJEN/CNJ para o quadro. Push automático enviado aos aparelhos cadastrados ({enviados} confirmado(s)); aparelho local/sem autorização vê o alerta piscando ao abrir o sistema."}
+@app.post("/api/publicacoes/{pid}/status")
+def publicacao_status(pid:int,b:dict,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"publicacoes",True);tid=tenant(p)
+ with Session() as s:
+  r=s.query(Record).filter_by(id=pid,tenant_id=tid,module="publicacoes").first()
+  if not r:raise HTTPException(404,"Publicação não encontrada.")
+  d=json.loads(r.data);d["status"]=str(b.get("status") or "lida");r.data=json.dumps(d,ensure_ascii=False);s.commit();return rec(r)
 
 # ---- IDEIA CERT no Advocacia: link/QR p/ cliente assinar contrato + procuração ----
 # Assinatura eletrônica IDEIA CERT (certificado privado IDEIA — NÃO é ICP-Brasil).

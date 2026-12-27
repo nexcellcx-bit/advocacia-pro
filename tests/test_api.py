@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.11.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.12.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.11.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.12.0"]:
   assert txt in page,txt
 
 
@@ -359,3 +359,22 @@ def test_agenda_videoconferencia_link_whatsapp():
  assert "meet.exemplo.com" in urllib.parse.unquote(av["link_whatsapp"])
  page=c.get("/").text
  for txt in ["Forma da audiência","Fórum (presencial)","Videoconferência (online)","Link da videoconferência","Cole aqui o link passado pelo advogado","Enviar link ao cliente (WhatsApp)","alternarFormaAudiencia","enviarLinkVideoWhatsApp","Advogado / responsável","Selecione o advogado cadastrado","selecionarAdvogadoAgenda","f_advogado_oab","f_advogado_seccional","Situação do réu","Réu preso","Réu em liberdade","RÉU PRESO","destacarSituacaoReu","alertaAgendaTopo","alertaPiscar","Continuar atendimento","fecharAlertaAgendaTopo","continuarAtendimentoAlerta","verificarAlertasAgendaTopo"]:assert txt in page,txt
+
+def test_publicacoes_quadro_importar_djen_push():
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+ adv=c.post("/api/registros/advogados",json={"data":{"nome":"Dra Pub","oab":"54321","seccional":"MA","email":"dra@escritorio.com"}},headers=h).json()
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Pub","whatsapp":"(99) 96666-5555"}},headers=h).json()
+ c.post("/api/push/assinar",json={"subscription":{"endpoint":"local://pub-teste","keys":{}},"cliente_id":cli["id"],"horario":"08:00","bip":True},headers=h)
+ item={"numero_processo":"00000102320268100001","siglaTribunal":"TJMA","nomeClasse":"Ação Penal","nomeOrgao":"1ª Vara Criminal","data_disponibilizacao":"2026-12-26","tipoComunicacao":"Intimação","texto":"Intime-se a defesa para apresentar alegações finais.","destinatarios":[{"nome":"Cliente Pub","polo":"P"}]}
+ d=c.post("/api/publicacoes/importar-djen",json={"djen":{"items":[item]},"cliente_id":cli["id"],"advogado_id":adv["id"]},headers=h)
+ assert d.status_code==200,d.text;j=d.json();assert j["novas"]==1 and j["items"][0]["status"]=="nova" and j["items"][0]["advogado_oab"]=="54321"
+ d2=c.post("/api/publicacoes/importar-djen",json={"djen":{"items":[item]},"cliente_id":cli["id"],"advogado_id":adv["id"]},headers=h).json()
+ assert d2["novas"]==0  # dedupe
+ q=c.get("/api/publicacoes/quadro",headers=h).json();assert q["novas"]>=1 and q["config"]["aparelhos_push"]>=1
+ assert any(a["oab"]=="54321" for a in q["advogados"])
+ pid=j["items"][0]["id"]
+ st=c.post(f"/api/publicacoes/{pid}/status",json={"status":"em análise"},headers=h);assert st.json()["status"]=="em análise"
+ c.put("/api/integracoes",json={"name":"DJEN","identifier":"dra@escritorio.com","credentials":"token-teste"},headers=h)
+ q2=c.get("/api/publicacoes/quadro",headers=h).json();assert q2["config"]["email_advogado"]=="dra@escritorio.com" and q2["config"]["token_salvo"]
+ page=c.get("/").text
+ for txt in ["Publicações e intimações — quadro","Importar publicações do DJEN","E-mail e token da API do advogado","importarPublicacoesDjen","salvarConfigPublicacoes","statusPublicacao","push automático"]:assert txt in page,txt
