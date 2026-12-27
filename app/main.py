@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.8.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.9.0"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -1091,20 +1091,25 @@ def _resumo_diario(tid,cliente_id=0,cliente_nome=""):
  def aberto(x):return str(x.get("status") or "").lower() not in ("concluído","concluido","cancelado","cumprido")
  prazos_v=[x for x in ag if x.get("tipo")=="prazo" and str(x.get("data",""))<h and aberto(x)]
  prazos_h=[x for x in ag if x.get("tipo")=="prazo" and h<=str(x.get("data",""))<=amanha and aberto(x)]
- aud=[x for x in ag if x.get("tipo")=="audiência" and h<=str(x.get("data",""))<=semana and aberto(x)]
+ aud=[x for x in ag if x.get("tipo")=="audiência" and h<=str(x.get("data_audiencia") or x.get("data",""))<=semana and aberto(x)]
+ aud_amanha=[x for x in ag if str(x.get("data_audiencia") or (x.get("data") if x.get("tipo")=="audiência" else ""))==amanha and aberto(x)]
+ defesa=[x for x in ag if str(x.get("data_prazo_defesa") or "") in (h,amanha) and aberto(x)]
  movs=[x for x in rows if x["module"] in ("movimentacoes","publicacoes") and do_cli(x) and str(x.get("data",""))>=ontem]
  movs=sorted(movs,key=lambda x:str(x.get("data","")),reverse=True)[:5]
  itens=[]
  for x in prazos_v[:3]:itens.append(f"⏰ Prazo vencido: {x.get('titulo') or 'prazo'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]})")
  for x in prazos_h[:3]:itens.append(f"⏰ Prazo próximo: {x.get('titulo') or 'prazo'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]}{(' '+str(x.get('hora'))) if x.get('hora') else ''})")
- for x in aud[:3]:itens.append(f"⚖️ Audiência: {x.get('titulo') or 'audiência'} ({str(x.get('data',''))[8:10]}/{str(x.get('data',''))[5:7]}{(' '+str(x.get('hora'))) if x.get('hora') else ''})")
+ for x in aud_amanha[:3]:itens.append(f"🚨 AUDIÊNCIA AMANHÃ: {x.get('titulo') or 'audiência'}{(' — '+str(x.get('cliente'))) if x.get('cliente') else ''} ({amanha[8:10]}/{amanha[5:7]}{(' às '+str(x.get('hora_audiencia') or x.get('hora'))) if (x.get('hora_audiencia') or x.get('hora')) else ''}){(' · '+str(x.get('local'))) if x.get('local') else ''}")
+ for x in defesa[:3]:itens.append(f"🛡️ Prazo de defesa: {x.get('cliente') or x.get('titulo') or ''} ({str(x.get('data_prazo_defesa',''))[8:10]}/{str(x.get('data_prazo_defesa',''))[5:7]})")
+ for x in aud[:3]:
+  if x not in aud_amanha:itens.append(f"⚖️ Audiência: {x.get('titulo') or 'audiência'} ({str(x.get('data_audiencia') or x.get('data',''))[8:10]}/{str(x.get('data_audiencia') or x.get('data',''))[5:7]}{(' '+str(x.get('hora_audiencia') or x.get('hora'))) if (x.get('hora_audiencia') or x.get('hora')) else ''})")
  for x in movs[:3]:itens.append(f"📰 Movimentação: {x.get('titulo') or x.get('resumo') or 'nova movimentação'}")
- total=len(prazos_v)+len(prazos_h)+len(aud)+len(movs)
+ total=len(prazos_v)+len(prazos_h)+len(aud)+len(defesa)+len(movs)
  quem=f" de {cliente_nome}" if cliente_nome else ""
  titulo=f"🔔 ADVOCACIA PRO — resumo do dia{quem}"
  corpo=(" · ".join(itens) if itens else "Sem prazos, audiências ou movimentações novas para hoje. ✅")
  return {"data":h,"titulo":titulo,"corpo":corpo,"itens":itens,"total":total,
-  "prazos_vencidos":len(prazos_v),"prazos_24h":len(prazos_h),"audiencias_semana":len(aud),"movimentacoes_recentes":len(movs)}
+  "prazos_vencidos":len(prazos_v),"prazos_24h":len(prazos_h),"audiencias_semana":len(aud),"audiencias_amanha":len(aud_amanha),"prazos_defesa":len(defesa),"movimentacoes_recentes":len(movs)}
 def _gravar_notif(tid,cliente_id,cliente_nome,tipo,resumo):
  with Session() as s:
   existe=s.query(PushNotif).filter_by(tenant_id=tid,cliente_id=cliente_id or 0,tipo=tipo,data_ref=resumo["data"]).first()
@@ -1131,7 +1136,7 @@ def _push_scheduler():
  while True:
   try:
    agora=datetime.now(FORTALEZA)
-   if agora.hour>=8:_enviar_diario()
+   if agora.hour>=8:_enviar_diario();_enviar_vespera()
   except Exception:pass
   time.sleep(1800)
 if DB.startswith("postgresql") and os.environ.get("PUSH_DIARIO","1")!="0":
@@ -1204,13 +1209,13 @@ def push_diario(cliente_id:int=0,authorization:str|None=Header(None)):
 @app.post("/api/push/diario/enviar")
 def push_diario_enviar(b:PushEnvioIn,authorization:str|None=Header(None)):
  p=auth(authorization);tid=tenant(p)
- resultado=_enviar_diario(tid=tid,forcar=b.forcar);nome=""
+ resultado=_enviar_diario(tid=tid,forcar=b.forcar);vespera=_enviar_vespera(tid=tid);nome=""
  if b.cliente_id:
   with Session() as s:
    cli=s.query(Record).filter_by(id=b.cliente_id,tenant_id=tid,module="clientes").first()
    if cli:nome=json.loads(cli.data).get("nome") or ""
  resumo=_resumo_diario(tid,b.cliente_id,nome)
- return {**resultado,"resumo":resumo,
+ return {**resultado,"vespera":vespera,"resumo":resumo,
   "aviso":"Diário enviado aos aparelhos com push ativo. Aparelho local/sem push recebe o aviso ao abrir o sistema. Servidor gratuito pode dormir: ao abrir, o sistema confere e avisa se ainda não avisou hoje."}
 @app.post("/api/push/teste")
 def push_teste(b:PushEnvioIn,authorization:str|None=Header(None)):
@@ -1229,6 +1234,102 @@ def push_teste(b:PushEnvioIn,authorization:str|None=Header(None)):
   s.add(PushNotif(tenant_id=tid,cliente_id=b.cliente_id or 0,tipo="teste",titulo=titulo,corpo=corpo,data_ref=datetime.now(FORTALEZA).date().isoformat()))
   audit(s,p,"push teste",enviados);s.commit()
   return {"ok":True,"enviados":enviados,"detalhes":detalhes,"titulo":titulo,"corpo":corpo}
+
+
+# ---- Agenda moderna: cliente cadastrado, notificação oficial, prazo de defesa,
+# audiência e aviso push na véspera (um dia antes), clicável e com link WhatsApp ----
+def _fmt_data_br(x):
+ x=str(x or "")[:10];return f"{x[8:10]}/{x[5:7]}/{x[:4]}" if len(x)==10 else x
+def _avisos_agenda(tid):
+ hoje=datetime.now(FORTALEZA).date();amanha=(hoje+timedelta(days=1)).isoformat();h=hoje.isoformat()
+ with Session() as s:rows=[rec(r) for r in s.query(Record).filter_by(tenant_id=tid,module="agenda").all()]
+ out=[]
+ for x in rows:
+  if str(x.get("status") or "").lower() in ("concluído","concluido","cancelado","cumprido"):continue
+  aud=str(x.get("data_audiencia") or (x.get("data") if x.get("tipo")=="audiência" else "") or "")
+  defesa=str(x.get("data_prazo_defesa") or "")
+  motivos=[]
+  if aud==amanha:motivos.append("audiência amanhã")
+  if defesa==amanha:motivos.append("prazo de defesa amanhã")
+  if defesa==h:motivos.append("prazo de defesa hoje")
+  if not motivos:continue
+  whats=re.sub(r"\D","",str(x.get("cliente_whatsapp") or ""))
+  if whats and not whats.startswith("55"):whats="55"+whats
+  texto=(f"Olá {x.get('cliente') or ''}, lembrete do escritório: "
+   +(f"sua audiência é amanhã, {_fmt_data_br(aud)}"+(f" às {x.get('hora_audiencia') or x.get('hora')}" if (x.get('hora_audiencia') or x.get('hora')) else "")+(f", em {x.get('local')}" if x.get('local') else "")+". " if aud==amanha else "")
+   +(f"o prazo para a defesa é {_fmt_data_br(defesa)}. " if defesa else "")
+   +(f"Processo {x.get('processo')}. " if x.get('processo') else "")
+   +"Qualquer dúvida, fale com o escritório.")
+  out.append({"id":x["id"],"motivos":motivos,"titulo":x.get("titulo") or "Audiência","cliente":x.get("cliente") or "",
+   "cliente_id":x.get("cliente_id") or 0,"processo":x.get("processo") or "","data_audiencia":aud,
+   "hora_audiencia":x.get("hora_audiencia") or x.get("hora") or "","local":x.get("local") or "",
+   "data_notificacao_oficial":x.get("data_notificacao_oficial") or "","data_prazo_defesa":defesa,
+   "responsavel":x.get("responsavel") or "","prioridade":x.get("prioridade") or "","status":x.get("status") or "",
+   "abrir":f"/?agenda={x['id']}","texto_cliente":texto,
+   "link_whatsapp":(f"https://wa.me/{whats}?text="+urllib.parse.quote(texto)) if whats else ("https://wa.me/?text="+urllib.parse.quote(texto))})
+ return {"data":h,"amanha":amanha,"total":len(out),"items":out,
+  "aviso":"Aviso prévio de um dia antes da audiência (e do prazo de defesa). Toque no aviso para abrir o agendamento; o link do WhatsApp já vai com a mensagem pronta para o cliente."}
+def _enviar_vespera(tid=None):
+ hoje=datetime.now(FORTALEZA).date().isoformat();enviados=0;detalhes=[]
+ with Session() as s:
+  q=s.query(PushSub).filter_by(ativo=1)
+  if tid is not None:q=q.filter_by(tenant_id=tid)
+  subs=q.all()
+  tenants=sorted({sub.tenant_id for sub in subs})
+  for t in tenants:
+   avisos=_avisos_agenda(t)["items"]
+   for av in avisos:
+    tipo=f"vespera:{av['id']}"[:30]
+    with Session() as s2:
+     ja=s2.query(PushNotif).filter_by(tenant_id=t,tipo=tipo,data_ref=hoje).first()
+    if ja:continue
+    titulo="🚨 ADVOCACIA PRO — "+("audiência amanhã" if "audiência amanhã" in av["motivos"] else "prazo de defesa")
+    corpo=f"{av['cliente'] or av['titulo']} · {_fmt_data_br(av['data_audiencia'] or av['data_prazo_defesa'])}"+(f" às {av['hora_audiencia']}" if av['hora_audiencia'] else "")+(f" · {av['local']}" if av['local'] else "")+(f" · Processo {av['processo']}" if av['processo'] else "")+". Toque para abrir o agendamento e enviar o link ao cliente."
+    alvo=[sub for sub in subs if sub.tenant_id==t and (not sub.cliente_id or str(sub.cliente_id)==str(av["cliente_id"]))]
+    for sub in alvo:
+     ok,det=_webpush_send(sub,titulo,corpo,av["abrir"]);detalhes.append({"cliente":sub.cliente_nome or "escritório","agenda_id":av["id"],"ok":ok,"detalhe":det})
+     if ok:enviados+=1
+    with Session() as s2:
+     s2.add(PushNotif(tenant_id=t,cliente_id=int(av["cliente_id"] or 0),cliente_nome=av["cliente"],tipo=tipo,titulo=titulo,corpo=corpo,data_ref=hoje));s2.commit()
+ return {"enviados":enviados,"detalhes":detalhes,"data":hoje}
+class AgendaIn(BaseModel):
+ data:dict={}
+@app.post("/api/agenda",status_code=201)
+def agenda_criar(b:AgendaIn,authorization:str|None=Header(None)):
+ p=auth(authorization);check_module(p,"agenda",True);tid=tenant(p);d=dict(b.data)
+ cid=int(d.get("cliente_id") or 0)
+ if not cid:raise HTTPException(400,"Pesquise com a lupa 🔎 e selecione o cliente já cadastrado.")
+ with Session() as s:
+  cli=s.query(Record).filter_by(id=cid,tenant_id=tid,module="clientes").first()
+  if not cli:raise HTTPException(404,"Cliente não encontrado. Cadastre o cliente e pesquise com a lupa.")
+  cd=json.loads(cli.data)
+  pid=int(d.get("processo_id") or 0)
+  if pid:
+   pr=s.query(Record).filter_by(id=pid,tenant_id=tid,module="processos").first()
+   if not pr:raise HTTPException(404,"Processo não encontrado para este escritório.")
+   d["processo"]=json.loads(pr.data).get("numero_cnj") or d.get("processo") or ""
+ d["cliente"]=cd.get("nome") or d.get("cliente") or "";d["cliente_id"]=cid
+ d["cliente_documento"]=cd.get("documento") or "";d["cliente_whatsapp"]=cd.get("whatsapp") or cd.get("telefone") or ""
+ d["cliente_email"]=cd.get("email") or "";d["cliente_endereco"]=cd.get("endereco") or ""
+ num=re.sub(r"\D","",str(d.get("processo") or ""))
+ if num and len(num)==20:d["processo"]=f"{num[:7]}-{num[7:9]}.{num[9:13]}.{num[13]}.{num[14:16]}.{num[16:]}"
+ if d.get("tipo")=="audiência" and d.get("data_audiencia"):d["data"]=d["data_audiencia"]
+ if d.get("hora_audiencia"):d["hora"]=d["hora_audiencia"]
+ d.setdefault("aviso_vespera","sim");d.setdefault("status","agendado")
+ if not d.get("titulo"):
+  d["titulo"]=("Audiência — "+d["cliente"]) if d.get("tipo")=="audiência" else ("Prazo de defesa — "+d["cliente"])
+ with Session() as s:
+  r=Record(tenant_id=tid,module="agenda",data=json.dumps(d,ensure_ascii=False));s.add(r);audit(s,p,"agenda criar",d["cliente"]);s.commit();item=rec(r)
+ return {**item,"avisos":_avisos_agenda(tid),
+  "aviso":"Agendamento salvo com os dados do cliente cadastrado. O push avisa um dia antes da audiência; ao tocar no aviso, abre este agendamento e o link do WhatsApp vai pronto para o cliente."}
+@app.get("/api/agenda/avisos")
+def agenda_avisos(authorization:str|None=Header(None)):
+ p=auth(authorization);return _avisos_agenda(tenant(p))
+@app.post("/api/agenda/avisos/enviar")
+def agenda_avisos_enviar(authorization:str|None=Header(None)):
+ p=auth(authorization);tid=tenant(p);resultado=_enviar_vespera(tid=tid)
+ return {**resultado,"avisos":_avisos_agenda(tid),
+  "aviso":"Aviso de véspera enviado aos aparelhos com push ativo (uma vez por dia por agendamento). Aparelho local/sem push vê o aviso ao abrir o sistema, no sino de notificações. Servidor gratuito pode dormir: ao abrir, o sistema confere e avisa."}
 
 # ---- IDEIA CERT no Advocacia: link/QR p/ cliente assinar contrato + procuração ----
 # Assinatura eletrônica IDEIA CERT (certificado privado IDEIA — NÃO é ICP-Brasil).
@@ -1511,7 +1612,7 @@ def relatorio_cores(authorization:str|None=Header(None)):
  p=auth(authorization)
  if p["role"] not in ("Administrador","Sócio","Advogado","Cliente"):raise HTTPException(403,"Sem permissão.")
  return {"versao":VERSAO,
- "verde":["aba CONSULTA PROCESSUAL: varredura nacional DJEN/DataJud com estado selecionado, varas cível/criminal, mandado em vermelho, PDF/WhatsApp/imprimir","consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda novo compromisso","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
+ "verde":["aba CONSULTA PROCESSUAL: varredura nacional DJEN/DataJud com estado selecionado, varas cível/criminal, mandado em vermelho, PDF/WhatsApp/imprimir","consultar CPF/CNPJ: DJEN/CNJ por nome + DataJud por processo + Receita CNPJ, fontes com status real","clientes consulta e central por abas","advogado OAB","certificado metadados sem senha","biblioteca modelos preenchida","execução penal","assinatura IDEIA CERT link/QR cliente contrato+procuração biometria hash auditoria","agenda moderna: cliente pela lupa, notificação do oficial de justiça, prazo de defesa, audiência e push na véspera clicável com link WhatsApp ao cliente","permissões backend e anti-admin","isolamento tenant","MFA/backup/auditoria"],
  "amarelo":["IA externa e tribunais/DataJud/PJe/e-SAJ/eproc/Projudi/DJEN: credenciais oficiais","WhatsApp/banco/Google Calendar/ICP-Brasil: contratação/credenciais","ADMIN_PASSWORD e repositório privado: ação do proprietário","índices oficiais automáticos"],
  "vermelho":[]}
 @app.middleware("http")

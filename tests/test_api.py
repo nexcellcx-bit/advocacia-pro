@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.8.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.9.0"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -92,7 +92,7 @@ def test_40():
  ag=c.post("/api/registros/agenda",json={"data":{"titulo":"Audiência","tipo":"audiência","data":"2026-12-30","cliente":"Cliente 4"}},headers=h);assert ag.status_code==201
  assert c.post("/api/usuarios",json={"nome":"X","email":"x@teste.com","senha":"senha123","papel":"Administrador"},headers=h).status_code==403
  cores=c.get("/api/relatorio-cores",headers=h).json();assert cores["verde"] and cores["vermelho"]==[]
- page=c.get("/").text;assert "mascaraTel" in page and "Adicionar cliente" in page and "Novo compromisso" in page
+ page=c.get("/").text;assert "mascaraTel" in page and "Adicionar cliente" in page and "Novo agendamento" in page
 
 def test_consulta_cpf():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"})
@@ -299,4 +299,42 @@ def test_consulta_processual_estado_varredura():
  assert c.post("/api/consulta-processual",json={"nome":"","documento":""},headers=h).status_code==400
  page=c.get("/").text
  for txt in ["CONSULTA PROCESSUAL","consulta_processual","Estado da consulta","consultarProcessual","Gerar PDF","Enviar pelo WhatsApp","🖨️ Imprimir","imprimirConsultaProcessual","whatsappConsultaProcessual","Varredura","todas as varas (cíveis, criminais"]:
+  assert txt in page,txt
+
+def test_agenda_moderna_vespera_push():
+ from datetime import datetime,timedelta
+ from zoneinfo import ZoneInfo
+ amanha=(datetime.now(ZoneInfo("America/Fortaleza")).date()+timedelta(days=1)).isoformat()
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ cli=c.post("/api/registros/clientes",json={"data":{"nome":"Carlos Cliente","documento":"529.982.247-25","whatsapp":"(99) 98888-7777","email":"carlos@teste.com","endereco":"Rua A, Caxias/MA"}},headers=h).json()
+ pr=c.post("/api/registros/processos",json={"data":{"numero_cnj":"00000092320268100001","cliente":"Carlos Cliente","cliente_id":cli["id"],"status":"ativo"}},headers=h).json()
+ # sem cliente selecionado recusa; cliente inexistente 404
+ assert c.post("/api/agenda",json={"data":{"tipo":"audiência"}},headers=h).status_code==400
+ assert c.post("/api/agenda",json={"data":{"cliente_id":999999,"tipo":"audiência"}},headers=h).status_code==404
+ ag=c.post("/api/agenda",json={"data":{"cliente_id":cli["id"],"processo_id":pr["id"],"tipo":"audiência","titulo":"Audiência de instrução",
+  "data_notificacao_oficial":"2026-12-20","data_prazo_defesa":amanha,"data_audiencia":amanha,"hora_audiencia":"09:30",
+  "local":"Fórum de Caxias/MA — 1ª Vara Criminal","responsavel":"Dra Ag","prioridade":"alta","status":"agendado","aviso_vespera":"sim"}},headers=h)
+ assert ag.status_code==201,ag.text
+ d=ag.json();assert d["cliente"]=="Carlos Cliente" and d["cliente_whatsapp"]=="(99) 98888-7777" and d["processo"]=="0000009-23.2026.8.10.0001"
+ assert d["data"]==amanha and d["hora"]=="09:30"
+ # aviso de véspera: audiência amanhã + prazo defesa, clicável e link WhatsApp ao cliente
+ av=c.get("/api/agenda/avisos",headers=h).json();assert av["total"]>=1
+ x=[i for i in av["items"] if i["id"]==d["id"]][0];assert "audiência amanhã" in x["motivos"] and "prazo de defesa amanhã" in x["motivos"]
+ assert x["abrir"]==f"/?agenda={d['id']}" and x["link_whatsapp"].startswith("https://wa.me/5599988887777?text=")
+ assert "audiência" in x["texto_cliente"] and "0000009-23.2026.8.10.0001" in x["texto_cliente"]
+ # resumo diário destaca audiência amanhã e prazo de defesa
+ res=c.get("/api/push/diario",headers=h).json();assert res["audiencias_amanha"]>=1 and res["prazos_defesa"]==1 and "AUDIÊNCIA AMANHÃ" in res["corpo"]
+ # enviar véspera: aparelho local cadastrado, sem fingir push, e não duplica no mesmo dia
+ c.post("/api/push/assinar",json={"subscription":{"endpoint":"local://ag-teste","keys":{}},"cliente_id":cli["id"],"horario":"08:00","bip":True},headers=h)
+ e1=c.post("/api/agenda/avisos/enviar",headers=h).json();assert e1["avisos"]["total"]>=1
+ e2=c.post("/api/agenda/avisos/enviar",headers=h).json();assert e2["detalhes"]==[]  # já avisado hoje
+ # isolamento
+ r2=c.post("/api/login",json={"username":"b@teste.com","password":"senha123"})
+ h2={"Authorization":"Bearer "+r2.json()["token"]}
+ assert c.get("/api/agenda/avisos",headers=h2).json()["total"]==0
+ page=c.get("/").text
+ for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
+  "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.9.0"]:
   assert txt in page,txt
