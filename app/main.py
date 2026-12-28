@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.1"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.2"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -105,6 +105,7 @@ class UserIn(BaseModel):nome:str;email:str;senha:str;papel:str="Advogado"
 def health():return {"ok":True,"sistema":"ADVOCACIA PRO","versao":VERSAO}
 @app.get("/api/cep/{cep}")
 def consultar_cep(cep:str,authorization:str=Header(None)):
+ auth(authorization)
  digitos=re.sub(r"\D","",cep or "")
  if len(digitos)!=8:raise HTTPException(400,"Digite o CEP com 8 números.")
  req=urllib.request.Request(f"https://viacep.com.br/ws/{digitos}/json/",headers={"Accept":"application/json","User-Agent":"AdvocaciaPro-IDEIA/4.20"})
