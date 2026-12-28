@@ -2,7 +2,7 @@
 Integrações judiciais/WhatsApp/bancárias só com credenciais oficiais, sem fingir.
 IA jurídica gera rascunho local para revisão do advogado, sem inventar jurisprudência.
 """
-import base64,hashlib,hmac,json,math,os,re,secrets,struct,threading,time,urllib.request,urllib.parse,urllib.error
+import base64,hashlib,hmac,json,math,os,re,secrets,struct,threading,time,unicodedata,urllib.request,urllib.parse,urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from collections import defaultdict
 from datetime import datetime,timedelta,timezone
@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.0"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.1"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -42,7 +42,7 @@ class Idea(Base):
 class Audit(Base):
  __tablename__="audit";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);acao=Column(String(120));detalhe=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class Chat(Base):
- __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);anexo_nome=Column(String(200),default="");anexo_tipo=Column(String(40),default="");anexo_b64=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
+ __tablename__="chat";id=Column(Integer,primary_key=True);user_id=Column(Integer);sender=Column(String(20));texto=Column(Text);anexo_nome=Column(String(200),default="");anexo_tipo=Column(String(40),default="");anexo_b64=Column(Text,default="");ocr_text=Column(Text,default="");created_at=Column(DateTime(timezone=True),default=now)
 class PushSub(Base):
  __tablename__="push_subscriptions";id=Column(Integer,primary_key=True);tenant_id=Column(Integer,index=True);user_id=Column(Integer);cliente_id=Column(Integer,default=0);cliente_nome=Column(String(160),default="");endpoint=Column(Text);p256dh=Column(Text,default="");auth_key=Column(Text,default="");user_agent=Column(Text,default="");horario=Column(String(5),default="08:00");bip=Column(Integer,default=1);ativo=Column(Integer,default=1);ultimo_diario=Column(String(10),default="");created_at=Column(DateTime(timezone=True),default=now);updated_at=Column(DateTime(timezone=True),default=now,onupdate=now)
 class PushNotif(Base):
@@ -52,7 +52,7 @@ class PushConfig(Base):
 if DB.startswith("postgresql"):
  with engine.begin() as c:c.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{SCHEMA}"'))
 Base.metadata.create_all(engine)
-for _tab,_col,_typ in (("users","cep","TEXT DEFAULT ''"),("users","endereco","TEXT DEFAULT ''"),("users","cidade","TEXT DEFAULT ''"),("users","uf","TEXT DEFAULT ''"),("chat","anexo_nome","TEXT DEFAULT ''"),("chat","anexo_tipo","TEXT DEFAULT ''"),("chat","anexo_b64","TEXT DEFAULT ''"),("users","permissions","TEXT DEFAULT ''"),("users","mfa_secret_enc","TEXT DEFAULT ''"),("users","mfa_enabled","INTEGER DEFAULT 0")):
+for _tab,_col,_typ in (("users","cep","TEXT DEFAULT ''"),("users","endereco","TEXT DEFAULT ''"),("users","cidade","TEXT DEFAULT ''"),("users","uf","TEXT DEFAULT ''"),("chat","anexo_nome","TEXT DEFAULT ''"),("chat","anexo_tipo","TEXT DEFAULT ''"),("chat","anexo_b64","TEXT DEFAULT ''"),("chat","ocr_text","TEXT DEFAULT ''"),("users","permissions","TEXT DEFAULT ''"),("users","mfa_secret_enc","TEXT DEFAULT ''"),("users","mfa_enabled","INTEGER DEFAULT 0")):
  try:
   with engine.begin() as c:c.execute(text(f"ALTER TABLE {_tab} ADD COLUMN IF NOT EXISTS {_col} {_typ}" if DB.startswith("postgresql") else f"ALTER TABLE {_tab} ADD COLUMN {_col} {_typ}"))
  except Exception:pass
@@ -97,7 +97,7 @@ class Cadastro(BaseModel):nome:str;empresa:str;email:str;whatsapp:str;senha:str;
 class RecordIn(BaseModel):data:dict
 class IntegrationIn(BaseModel):name:str;identifier:str="";credentials:str=""
 class AnexoIdeiaIn(BaseModel):nome:str="print";conteudo_base64:str=""
-class IdeaIn(BaseModel):texto:str=Field(default="",max_length=2000);anexo:AnexoIdeiaIn|None=None
+class IdeaIn(BaseModel):texto:str=Field(default="",max_length=2000);anexo:AnexoIdeiaIn|None=None;anexo_ocr:str=Field(default="",max_length=12000)
 class ThemeIn(BaseModel):theme:str
 class IaIn(BaseModel):tipo:str="minuta";assunto:str;fatos:str="";pedido:str=""
 class UserIn(BaseModel):nome:str;email:str;senha:str;papel:str="Advogado"
@@ -354,23 +354,118 @@ def _anexo_ideia(b):
  tipo="image/jpeg" if dados[:3]==b"\xff\xd8\xff" else "image/png" if dados[:8]==b"\x89PNG\r\n\x1a\n" else "image/webp" if dados[:4]==b"RIFF" and dados[8:12]==b"WEBP" else ""
  if not tipo:raise HTTPException(400,"Só aceito foto/print JPG, PNG ou WebP no chat.")
  return (re.sub(r"[^\w. -]","_",b.anexo.nome or "print")[:120],tipo,base64.b64encode(dados).decode())
+# Rafael lê o print: OCR português feito no aparelho do cliente
+# (Tesseract.js no navegador) e o texto lido vem em anexo_ocr. Sem texto
+# legível, o Rafael diz honestamente que não leu — nunca finge que viu.
+def _sem_acento(t):
+ return "".join(c for c in unicodedata.normalize("NFKD",(t or "").lower()) if not unicodedata.combining(c))
+def _limpar_ocr(ocr):
+ linhas=[]
+ for linha in re.split(r"[\r\n]+",ocr or ""):
+  linha=re.sub(r"\s+"," ",linha).strip(" |•·")
+  if len(linha)>=3 and linha not in linhas:linhas.append(linha[:160])
+ return linhas[:60]
+_TELAS_PRINT=[
+ (("consulta processual","consultar processo","numero cnj","datajud","djen","mandado","consulta externa"),
+  "a tela CONSULTA PROCESSUAL",
+  "Nela você consulta processo de verdade fora do sistema: informe o número CNJ (ou CPF/CNPJ na consulta) e toque em consultar — a busca vai ao CNJ/DJEN/DataJud e mostra o resultado detalhado, com mandado destacado. Se não encontrar, confira os 20 números do CNJ."),
+ (("execucao penal","contratar defesa","defesa criminal","acao penal","reeducando","remicao","progressao de regime"),
+  "a tela Execução penal",
+  "Aí contrata a defesa criminal: pesquise o cliente já cadastrado pela lupa, escolha o advogado (OAB), informe a ação penal e os honorários; ao contratar, gera contrato e procuração para imprimir ou enviar o link/QR do IDEIA CERT para o cliente assinar."),
+ (("pje","pjeoffice","certificado a1","certificado a3","tribunal do pje","login do pje"),
+  "a tela do PJe (cadastro do advogado)",
+  "Aí é o cadastro do PJe do advogado: tribunal, login (sem a senha), grau e certificado A1/A3 com validade. Senha e arquivo PFX nunca são pedidos nem guardados; o acesso é no PJe oficial do tribunal, com o número CNJ copiado para colar."),
+ (("honorarios","financeiro","contas a receber","contas a pagar","acordo de honorarios","receber","pagar"),
+  "a tela Financeiro/honorários",
+  "Aí ficam honorários e contas a receber/pagar do escritório: lance valor, vencimento e cliente; o acordo de honorários pode ser gerado e impresso. Baixa só quando o pagamento confirmar."),
+ (("agenda e prazos","novo prazo","audiencia","compromisso","prazos","agenda"),
+  "a tela Agenda e prazos",
+  "Aí ficam prazos, audiências e compromissos: cadastre com data e o sistema avisa na véspera (push/bip neste aparelho, se ativado). Confira o prazo no processo antes de protocolar."),
+ (("novo processo","central do processo","editor de peca","linha do tempo","anexos do processo","processos"),
+  "a tela Processos",
+  "Aí ficam os processos do escritório: cadastre com o número CNJ e abra a central do processo para ver linha do tempo, anexos (Word/PDF), editor de peça e a IA Rafael. O botão Abrir PJe leva ao tribunal com o número copiado."),
+ (("novo cliente","cadastro do cliente","portal do cliente","push deste cliente","consultar cep","clientes"),
+  "a tela Clientes",
+  "Aí fica o cadastro do cliente: nome, CPF/CNPJ, WhatsApp (99) 99999-9999 e endereço com o CEP dos Correios preenchendo cidade/UF. Do cadastro você abre o portal do cliente e os processos dele."),
+ (("nao sou cliente","entrar com digital","esqueci a senha","repita a senha","atalho na area de trabalho","login","senha","entrar","demo"),
+  "a tela de entrada/login",
+  "Entre com e-mail/usuário e senha (o olhinho mostra a senha), com digital/rosto deste aparelho se já cadastrou, ou toque em NÃO SOU CLIENTE para o DEMO de 14 dias. Não mande senha aqui no chat."),
+]
+def _analise_print(ocr):
+ linhas=_limpar_ocr(ocr);texto=" ".join(linhas);t=_sem_acento(texto)
+ # tela com mais sinais no print vence (menu lateral aparece em todas)
+ tela=orientacao="";melhor=0
+ for chaves,nome,ajuda in _TELAS_PRINT:
+  pontos=sum(1 for k in chaves if k in t)
+  if pontos>melhor:melhor,tela,orientacao=pontos,nome,ajuda
+ erro=any(k in t for k in ("erro","algo deu errado","travou","nao funciona","falha","nao abre","tela branca","nao salva","nao carrega","nao foi possivel","invalid","negado"))
+ trechos=[l for l in linhas if sum(c.isalpha() for c in l)>=4][:6]
+ return {"linhas":linhas,"texto":texto,"tela":tela,"orientacao":orientacao,"erro":erro,"trechos":trechos}
+def _prefixo_anexo(nome,tipo,b64,ocr=""):
+ fmt={"image/jpeg":"JPG","image/png":"PNG","image/webp":"WebP"}.get(tipo,"imagem")
+ kb=max(1,round(len(b64)*3/4/1024))
+ a=_analise_print(ocr)
+ if a["trechos"]:
+  citados="; ".join("“"+x+"”" for x in a["trechos"][:5])
+  tela=f" Você está em {a['tela']}." if a["tela"] else ""
+  return (f"👀 Li seu print ({fmt}, {kb} KB). Na imagem aparece: {citados}.{tela} ")
+ return (f"📷 Recebi seu print ({fmt}, {kb} KB), mas não consegui ler texto nele "
+  "(foto sem texto, borrada ou leitura indisponível neste aparelho), então não vou fingir que li. "
+  "O print ficou guardado nesta conversa para o administrador Renilson ver. Pelo seu texto: ")
 @app.get("/api/minha-ideia")
 def chat_list(authorization:str|None=Header(None)):
  p=auth(authorization)
- with Session() as s:return {"items":[{"sender":c.sender,"texto":c.texto,"criada_em":c.created_at.isoformat(),"anexo":{"nome":c.anexo_nome,"tipo":c.anexo_tipo,"conteudo_base64":c.anexo_b64} if getattr(c,"anexo_b64","") else None} for c in s.query(Chat).filter_by(user_id=p["uid"]).order_by(Chat.id).all()],
+ with Session() as s:return {"items":[{"sender":c.sender,"texto":c.texto,"criada_em":c.created_at.isoformat(),"anexo":{"nome":c.anexo_nome,"tipo":c.anexo_tipo,"conteudo_base64":c.anexo_b64,"ocr_texto":getattr(c,"ocr_text","") or ""} if getattr(c,"anexo_b64","") else None} for c in s.query(Chat).filter_by(user_id=p["uid"]).order_by(Chat.id).all()],
   "ideias":[{"id":i.id,"texto":i.texto,"status":i.status,"criada_em":i.created_at.isoformat()} for i in s.query(Idea).filter_by(user_id=p["uid"]).order_by(Idea.id.desc()).all()]}
 @app.post("/api/minha-ideia",status_code=201)
 def chat_send(b:IdeaIn,authorization:str|None=Header(None)):
  p=auth(authorization);nome,tipo,b64=_anexo_ideia(b);texto=b.texto.strip()
  if len(texto)<3 and not b64:raise HTTPException(400,"Escreva, fale ou anexe uma foto/print.")
- resp,status,cor=rafael(texto or "erro na tela (print anexado)")
- if b64:resp+=" 📎 Recebi seu print ("+nome+"); ele ficou guardado nesta conversa para o Rafael e o administrador verem."
+ ocr=(b.anexo_ocr or "").strip()[:12000] if b64 else ""
+ analise=_analise_print(ocr) if b64 else None
+ cor=None
+ if b64 and len(texto)<3:
+  # só o print: o Rafael responde pelo que leu na imagem
+  if analise["erro"]:
+   resp=(_prefixo_anexo(nome,tipo,b64,ocr)+"🔧 Pelo texto do print isso é erro/bug: reparo automático, "
+    "sem autorização do administrador. Já registrei em reparo e o Renilson é avisado; quando concluir, você é avisado aqui.")
+   status="reparo"
+  elif analise["tela"]:
+   resp=(_prefixo_anexo(nome,tipo,b64,ocr)+analise["orientacao"]+
+    " Se travar em algum botão dessa tela, me diga qual que eu resolvo com você.")
+   status="duvida"
+  elif analise["trechos"]:
+   resp=(_prefixo_anexo(nome,tipo,b64,ocr)+
+    "Me diga o que você quer fazer nessa tela (ou o que deu errado) que eu respondo pelo que está no print. "
+    "O administrador Renilson também pode ver a imagem.")
+   status="duvida"
+  else:
+   resp=(_prefixo_anexo(nome,tipo,b64,ocr)+
+    "me conte em qual tela você está e o que aconteceu (erro, dúvida ou ideia). "
+    "Registrei como pendente para o administrador Renilson ver a imagem e decidir; "
+    "se for erro/bug, é reparo automático sem autorização.")
+   status="pendente"
+  texto_chat="📷 Foto/print anexado (sem texto)."
+ else:
+  resp,status,cor=rafael(texto)
+  texto_chat=texto
+  if b64:
+   if analise["erro"] and status in ("duvida","pendente"):
+    resp=(_prefixo_anexo(nome,tipo,b64,ocr)+"🔧 Pelo texto do print isso é erro/bug: reparo automático, "
+     "sem autorização do administrador. Já registrei em reparo e o Renilson é avisado; quando concluir, você é avisado aqui.")
+    status="reparo"
+   else:
+    resp=_prefixo_anexo(nome,tipo,b64,ocr)+resp
+    if analise["orientacao"] and status=="duvida":resp+=" "+analise["orientacao"]
+    if analise["erro"] and status not in ("feito","reparo"):
+     resp+=" No print também aparece sinal de erro: se travou, me confirme que deixo em reparo automático sem autorização."
  with Session() as s:
   ideia=Idea(user_id=p["uid"],tenant_id=tenant(p),texto=texto or ("[print anexado: "+nome+"]"),status=status);s.add(ideia)
-  s.add(Chat(user_id=p["uid"],sender="cliente",texto=texto,anexo_nome=nome,anexo_tipo=tipo,anexo_b64=b64));s.add(Chat(user_id=p["uid"],sender="rafael",texto=resp))
+  s.add(Chat(user_id=p["uid"],sender="cliente",texto=texto_chat,anexo_nome=nome,anexo_tipo=tipo,anexo_b64=b64,ocr_text=ocr));s.add(Chat(user_id=p["uid"],sender="rafael",texto=resp))
   if cor:
    u=s.query(User).filter_by(id=p["uid"]).first();u.theme=cor
-  s.commit();return {"resposta":resp,"status":status,"theme":cor,"tipo":status}
+  s.commit();return {"resposta":resp,"status":status,"theme":cor,"tipo":status,
+   "anexo":{"nome":nome,"tipo":tipo,"ocr_texto":ocr} if b64 else None}
 @app.get("/api-admin/ideias")
 def admin_ideias(authorization:str|None=Header(None)):
  p=auth(authorization)

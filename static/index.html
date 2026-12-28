@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.20.0</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.20.1</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -326,7 +326,7 @@ if(m=='crie_sua_ideia'){conteudo.innerHTML=`<div class="card"><h3>💡 CRIE SUA 
 <input type="file" id="anexoIdeiaInput" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="anexarIdeia(this)">
 <button title="Anexar foto/print" aria-label="Anexar foto/print" onclick="document.getElementById('anexoIdeiaInput').click()">＋📎</button>
 <button onclick="falar()">🎤 Falar</button> <button class="gold" onclick="enviarIdeia()">Enviar</button>
-<p class="mut">Foto/print JPG, PNG ou WebP até 3 MB. O Rafael analisa junto com sua mensagem e o administrador também vê o anexo.</p></div>
+<p class="mut">Foto/print JPG, PNG ou WebP até 3 MB. O Rafael lê o texto do print neste aparelho (OCR em português) e responde pelo que está na tela; o administrador também vê o anexo.</p></div>
 <div class="card"><h3>Minhas ideias e situação</h3><div id="minhasIdeias">Carregando…</div></div>`;carregarChat();return}
 if(m=='ia'){conteudo.innerHTML=`<div class="card"><h3>🤖 IA Jurídica — rascunho com revisão</h3>
 <p class="mut">Provedor externo de IA: só com credencial oficial configurada em Configurações. Sem isso, rascunho local estruturado, sem jurisprudência inventada.</p>
@@ -783,10 +783,35 @@ el.scrollTop=el.scrollHeight;let mi=document.getElementById('minhasIdeias');
 if(mi){const st=x=>x=='reparo'?'🔧 Reparo automático do Rafael':x=='reparado'?'✅ Já reparado':x=='feito'?'✅ Feito pelo Rafael — só na sua conta':x=='aprovada'?'✅ Aprovada':x=='recusada'?'✖ Recusada':'⏳ Aguardando o administrador';
 mi.innerHTML=(d.ideias||[]).map(i=>`<p><b>${st(i.status)}</b> <span class="mut">${new Date(i.criada_em).toLocaleString('pt-BR')}</span><br>${esc(i.texto)}</p>`).join('<hr>')||'<p class="mut">Nenhuma ideia registrada ainda.</p>'}}
 function anexarIdeia(inp){let f=inp.files[0];if(!f)return;if(f.size>3*1024*1024)return alert('Foto/print maior que 3 MB.');
-let r=new FileReader();r.onload=()=>{anexoIdeia={nome:f.name,conteudo_base64:String(r.result).split(',')[1]};
+let r=new FileReader();r.onload=()=>{anexoIdeia={nome:f.name,conteudo_base64:String(r.result).split(',')[1],file:f,dataUrl:String(r.result)};
 document.getElementById('anexoIdeiaPrev').innerHTML=`<p>📎 ${esc(f.name)} <button class="sm ghost" onclick="anexoIdeia=null;document.getElementById('anexoIdeiaPrev').innerHTML=''">Remover</button></p><img alt="Prévia do print" style="max-width:220px;border-radius:10px" src="${r.result}">`};r.readAsDataURL(f)}
+/* Rafael lê o print: OCR português no aparelho (Tesseract.js), texto vai
+   junto do anexo e o Rafael responde pelo que está na tela. Se a leitura
+   falhar, envia sem OCR e o servidor diz honestamente que não leu. */
+let _ocrWorker=null,_ocrCarregando=null;
+async function _carregarOCR(){
+ if(window.Tesseract)return window.Tesseract;
+ if(!_ocrCarregando)_ocrCarregando=new Promise((res,rej)=>{
+  const sc=document.createElement('script');
+  sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+  sc.onload=()=>res(window.Tesseract);sc.onerror=()=>rej(new Error('OCR indisponível'));
+  document.head.appendChild(sc)});
+ return _ocrCarregando}
+async function lerPrintOCR(anexo,avisar){
+ try{
+  if(avisar)avisar();
+  const T=await _carregarOCR();
+  if(!_ocrWorker)_ocrWorker=await T.createWorker('por');
+  const fonte=anexo.file||anexo.dataUrl;
+  const r=await Promise.race([_ocrWorker.recognize(fonte),
+   new Promise((_,rej)=>setTimeout(()=>rej(new Error('tempo de leitura')),90000))]);
+  return ((r&&r.data&&r.data.text)||'').trim().slice(0,12000);
+ }catch(e){return ''}}
 async function enviarIdeia(){let t=document.getElementById('ideiaTxt');if(t.value.trim().length<3&&!anexoIdeia)return alert('Escreva, fale ou anexe uma foto/print.');
-try{let d=await api('/api/minha-ideia','POST',{texto:t.value,anexo:anexoIdeia});t.value='';anexoIdeia=null;
+try{const corpo={texto:t.value,anexo:anexoIdeia?{nome:anexoIdeia.nome,conteudo_base64:anexoIdeia.conteudo_base64}:null};
+if(anexoIdeia){corpo.anexo_ocr=await lerPrintOCR(anexoIdeia,()=>{const m=document.getElementById('msgs');if(m){m.insertAdjacentHTML('beforeend','<p id="ideiaLendo"><span class="bolinha"></span><b>👀 Rafael está lendo seu print…</b></p>');m.scrollTop=m.scrollHeight}});
+const lendo=document.getElementById('ideiaLendo');if(lendo)lendo.remove()}
+let d=await api('/api/minha-ideia','POST',corpo);t.value='';anexoIdeia=null;
 let pv=document.getElementById('anexoIdeiaPrev');if(pv)pv.innerHTML='';
 if(d.theme)document.body.className=d.theme;await carregarChat();
 alert(d.status=='reparo'?'🔧 Reparo automático registrado.':d.status=='feito'?'✅ Feito! Ajuste aplicado só na sua conta.':'✅ Rafael respondeu na conversa.')}catch(e){alert(e.message)}}

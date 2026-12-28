@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.18.0"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.20.1"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.18.0"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.20.1"]:
   assert txt in page,txt
 
 
@@ -407,7 +407,7 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.18.0"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.20.1"]:assert txt in page,txt
 
 def test_whatsapp_linha_pro_qr_fila_automacoes():
  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
@@ -428,7 +428,7 @@ def test_whatsapp_linha_pro_qr_fila_automacoes():
  c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
  page=c.get("/").text
  for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.18.0"]:assert txt in page,txt
+  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.20.1"]:assert txt in page,txt
 
 def test_advogado_cadastro_rico_gravar():
  import random
@@ -459,7 +459,7 @@ def test_advogado_cadastro_rico_gravar():
  assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
  page=c.get("/").text
  for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
-  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","PJe — cadastro do advogado","Tribunal do PJe","Login do PJe (sem a senha)","Certificado do PJe","Validade do certificado do PJe","Status do cadastro no PJe","Não digite a senha","Links principais dos tribunais","https://pje.tjma.jus.br/pje/login.seam","https://pje2.tjma.jus.br/pje2g/login.seam","https://pje1g.trf1.jus.br/pje/login.seam","https://trt16.jus.br/pje","https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads","token/cartão A3 conectado","login <b>não é automático</b>","Abrir PJe do tribunal","botaoAbrirPJe","advogadoPJeCadastrado","PJe cadastrado de","usa o PJe cadastrado do advogado","Anexar certificado","Token da API","v4.18.0"]:assert txt in page,txt
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","PJe — cadastro do advogado","Tribunal do PJe","Login do PJe (sem a senha)","Certificado do PJe","Validade do certificado do PJe","Status do cadastro no PJe","Não digite a senha","Links principais dos tribunais","https://pje.tjma.jus.br/pje/login.seam","https://pje2.tjma.jus.br/pje2g/login.seam","https://pje1g.trf1.jus.br/pje/login.seam","https://trt16.jus.br/pje","https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads","token/cartão A3 conectado","login <b>não é automático</b>","Abrir PJe do tribunal","botaoAbrirPJe","advogadoPJeCadastrado","PJe cadastrado de","usa o PJe cadastrado do advogado","Anexar certificado","Token da API","v4.20.1"]:assert txt in page,txt
 
 def test_peca_anexo_editor_ia_rafael():
  import base64,io,zipfile
@@ -490,7 +490,7 @@ def test_peca_anexo_editor_ia_rafael():
  with zipfile.ZipFile(io.BytesIO(exp.content)) as z:assert "Texto final" in z.read("word/document.xml").decode()
  txt=c.get(f"/api/pecas/{pid}/exportar?formato=txt",headers=h);assert "Texto final" in txt.text
  page=c.get("/").text
- for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.18.0"]:assert t in page,t
+ for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.20.1"]:assert t in page,t
 
 def test_consulta_cep_correios_viacep(monkeypatch):
  import json as _json
@@ -507,7 +507,7 @@ def test_consulta_cep_correios_viacep(monkeypatch):
  assert c.get("/api/cep/123",headers=h).status_code==400
  assert c.get("/api/cep/65600000").status_code==401
  page=c.get("/").text
- for t in ["Consultar CEP (Correios)","cepStatus","/api/cep/","preenche endereço, cidade e UF automaticamente","v4.18.0"]:assert t in page,t
+ for t in ["Consultar CEP (Correios)","cepStatus","/api/cep/","preenche endereço, cidade e UF automaticamente","v4.20.1"]:assert t in page,t
  assert page.count("Consultar CEP (Correios)")>=3
 
 def test_crie_sua_ideia_menu_anexo_reparo():
@@ -541,3 +541,50 @@ def test_painel_admin_gerador_link_demo_cadastro_cep():
  html=c.get("/").text
  for t in ["Painel administrativo","gerador de link DEMO","🔎📮 Correios","Repita a senha","Atalho na área de trabalho","Entrar com digital","(99) 99999-9999"]:
   assert t in html,t
+
+def test_rafael_le_print_ocr_e_responde_pela_tela():
+ import base64
+ r=c.post("/api/login",json={"username":"admin","password":"admin123"})
+ h={"Authorization":"Bearer "+r.json()["token"]}
+ png=base64.b64encode(b"\x89PNG\r\n\x1a\n"+b"0"*40).decode()
+ anexo={"nome":"print.png","conteudo_base64":png}
+ # print da CONSULTA PROCESSUAL, sem texto: cita, reconhece a tela e orienta
+ ocr="CONSULTA PROCESSUAL\nNúmero CNJ\nConsultar processo\nDataJud\nMandado"
+ d=c.post("/api/minha-ideia",json={"texto":"","anexo":anexo,"anexo_ocr":ocr},headers=h).json()
+ assert d["status"]=="duvida" and d["tipo"]=="duvida",d
+ assert "Li seu print" in d["resposta"] and "CONSULTA PROCESSUAL" in d["resposta"]
+ assert "Você está em a tela CONSULTA PROCESSUAL" in d["resposta"]
+ assert "visão externa" not in d["resposta"] and "não vou fingir que vi" not in d["resposta"]
+ assert d["anexo"]["ocr_texto"]==ocr
+ lista=c.get("/api/minha-ideia",headers=h).json()
+ assert any((x.get("anexo") or {}).get("ocr_texto")==ocr for x in lista["items"])
+ # reconhece as outras telas do Advocacia pelo texto do print
+ telas=[("Clientes\nNovo cliente\nPortal do cliente","a tela Clientes"),
+  ("Processos\nNovo processo\nCentral do processo\nEditor de peça","a tela Processos"),
+  ("Agenda e prazos\nAudiência\nNovo prazo\nCompromisso","a tela Agenda e prazos"),
+  ("Financeiro\nHonorários\nContas a receber","a tela Financeiro/honorários"),
+  ("Execução penal\nContratar defesa\nAção penal","a tela Execução penal"),
+  ("PJe — cadastro do advogado\nTribunal do PJe\nCertificado A3","a tela do PJe"),
+  ("Entrar\nNão sou cliente\nEsqueci a senha\nDEMO 14 dias","a tela de entrada/login")]
+ for texto_ocr,tela in telas:
+  d=c.post("/api/minha-ideia",json={"texto":"","anexo":anexo,"anexo_ocr":texto_ocr},headers=h).json()
+  assert d["status"]=="duvida" and tela in d["resposta"],(tela,d)
+ # erro legível no print -> reparo automático, com ou sem texto junto
+ d=c.post("/api/minha-ideia",json={"texto":"","anexo":anexo,
+  "anexo_ocr":"Erro ao salvar\nAlgo deu errado\nTentar novamente"},headers=h).json()
+ assert d["status"]=="reparo" and "Li seu print" in d["resposta"]
+ d=c.post("/api/minha-ideia",json={"texto":"o que faço aqui?","anexo":anexo,
+  "anexo_ocr":"Erro ao salvar processo"},headers=h).json()
+ assert d["status"]=="reparo" and "Li seu print" in d["resposta"]
+ # print sem texto legível -> honesto, não finge, fica pendente p/ administrador
+ d=c.post("/api/minha-ideia",json={"texto":"","anexo":anexo,"anexo_ocr":""},headers=h).json()
+ assert d["status"]=="pendente" and "não consegui ler texto" in d["resposta"]
+ assert "não vou fingir que li" in d["resposta"]
+ # OCR sem anexo é ignorado; OCR gigante é recusado (max 12000)
+ d=c.post("/api/minha-ideia",json={"texto":"quero tema verde","anexo_ocr":"CONSULTA PROCESSUAL"},headers=h).json()
+ assert d["status"]=="feito" and d["anexo"] is None and "Li seu print" not in d["resposta"]
+ assert c.post("/api/minha-ideia",json={"texto":"oi, segue print","anexo":anexo,"anexo_ocr":"x"*12001},headers=h).status_code==422
+ assert c.get("/health").json()["versao"]=="4.20.1"
+ html=c.get("/").text
+ for m in ["lerPrintOCR","Rafael está lendo seu print","tesseract.js@5","anexo_ocr","createWorker('por')","v4.20.1"]:
+  assert m in html,m
