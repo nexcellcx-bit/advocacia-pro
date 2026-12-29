@@ -38,7 +38,7 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 @media print{#alertaAgendaTopo{display:none!important}header,nav#menu,#ideiaBtn,#chat,.noprint{display:none!important}main{max-width:none}.card{box-shadow:none}}
 </style></head><body><style>@media print{[data-ideia-em-construcao]{display:none!important}}</style><div data-ideia-em-construcao="1" role="note" aria-label="Em construção — pode testar normalmente" style="position:sticky;top:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;min-height:30px;padding:5px 12px;box-sizing:border-box;background:repeating-linear-gradient(45deg,#f5c400 0 16px,#111111 16px 32px);color:#111111;font:700 13px/1.3 Arial,Helvetica,sans-serif;letter-spacing:.05em;text-align:center;pointer-events:none"><span style="background:#f5c400;padding:2px 14px;border:2px solid #111111;border-radius:999px">🚧 EM CONSTRUÇÃO — pode testar normalmente</span></div>
 <header><button class="ghost" style="color:#fff" aria-label="Abrir menu" onclick="document.body.classList.toggle('menuaberto')">☰ Menu</button>
-<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.20.2</small></div><div class="sp"></div>
+<div class="logo">ADVOCACIA <b>PRO</b><small>Inteligência jurídica. Gestão sem complicação. · IDEIA TECNOLOGIA · v4.20.3</small></div><div class="sp"></div>
 <input id="busca" placeholder="Pesquisa global" aria-label="Pesquisa global" onkeydown="if(event.key=='Enter')buscar()">
 <button class="ghost" style="color:#fff" aria-label="Notificações" onclick="notificacoes()">🔔 Notificações<span id="sino"></span></button>
 <button class="ghost" style="color:#fff" aria-label="Modo claro ou escuro" onclick="document.body.classList.toggle('dark')">🌙 Tema</button>
@@ -656,26 +656,23 @@ ${esc(x.endereco||'')} ${esc(x.cidade||'')}${x.uf?'/'+esc(x.uf):''}<br>
 <br>${x.pje_tribunal?botaoAbrirPJe(x.pje_tribunal,x.pje_grau,'',x.pje_url)+' ':''}<button class="sm ghost" onclick="editar(${x.id})">Editar</button> <button class="sm danger" onclick="excluir(${x.id})">Excluir</button></p>`).join('')||'Nenhum advogado cadastrado ainda.'}</div>`;return}
 if(m=='whatsapp'){let w=await api('/api/whatsapp/status');let cli=await api('/api/registros/clientes');cache.clientes=cli.items;cache.whatsapp=w;
 let qrHtml=w.qr?(String(w.qr).startsWith('data:')||String(w.qr).startsWith('http')?`<img alt="QR Code WhatsApp" style="max-width:280px;width:100%" src="${esc(w.qr)}">`:`<pre style="word-break:break-all">${esc(w.qr)}</pre>`):'';
-conteudo.innerHTML=`<div class="card"><h3>💬 WhatsApp — modo linha PRO (QR Code, sessão, fila e automações)</h3>
+conteudo.innerHTML=`<div class="card"><h3>💬 WhatsApp — desconectado por segurança</h3>
 <p class="mut">${esc(w.aviso)}</p>
 <p><b>${w.connected?'✅':'⚠️'} ${esc(w.status_label)}</b>${w.phone?' · '+esc(mascaraTel(w.phone)):''}<br>
-<span class="mut">Sessão do escritório: ${esc(w.sessao)} · conector instalado: ${w.connector_installed?'sim':'não'} · na fila: <b>${w.na_fila}</b></span>
+<span class="mut">Envio automático/QR/automações desligados · na fila/histórico: <b>${w.na_fila}</b></span>
 ${w.error?'<br><span class="mut">'+esc(w.error)+'</span>':''}</p>
 <div id="waQr">${qrHtml}</div>
-<p><button class="gold" onclick="conectarWhatsApp()">📷 Gerar QR Code / conectar</button>
-<button class="ghost" onclick="abrir('whatsapp')">⟳ Atualizar status</button>
-<button class="danger" onclick="desconectarWhatsApp()">Desconectar</button>
-<button onclick="processarFilaWhatsApp()">▶ Processar fila (${w.na_fila})</button></p>
-<p class="mut">Para conectar: toque em Gerar QR Code e escaneie com o celular do escritório (WhatsApp → Aparelhos conectados). Sem conector ligado, o QR não é fingido e as mensagens ficam na fila.</p></div>
+<p><button class="ghost" onclick="abrir('whatsapp')">⟳ Atualizar status</button></p>
+<p class="mut"><b>WhatsApp desconectado por segurança — somente conexão oficial; use o link manual (wa.me).</b> Nada é enviado automaticamente; as mensagens ficam guardadas na fila/histórico com o botão do link manual.</p></div>
 <div class="card"><h3>✉️ Enviar mensagem</h3>
 <label style="display:block;margin:8px 0"><b>Cliente cadastrado</b><select id="waCliente"><option value="">Selecione o cliente</option>${cli.items.map(x=>`<option value="${x.id}">${esc(x.nome||'')} · ${esc(mascaraTel(x.whatsapp||x.telefone||''))}</option>`).join('')}</select></label>
 <label style="display:block;margin:8px 0"><b>Tipo / automação</b><select id="waTipo">${Object.entries(w.rotulos_automacoes).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
 <label style="display:block;margin:8px 0"><b>Mensagem</b><textarea id="waMensagem" placeholder="Ex.: Olá, lembrete da sua audiência amanhã."></textarea></label>
-<button class="gold" onclick="enviarWhatsApp()">💬 Enviar / enfileirar</button>
+<button class="gold" onclick="enviarWhatsApp()">💬 Guardar na fila / gerar link manual</button>
 <div id="waOut"></div></div>
-<div class="card"><h3>🤖 Automações</h3>
-${Object.entries(w.rotulos_automacoes).map(([k,v])=>`<label style="display:block;margin:6px 0"><input type="checkbox" class="waAuto" value="${k}" ${w.automacoes[k]?'checked':''} style="width:auto"> ${esc(v)}</label>`).join('')}
-<button class="gold" onclick="salvarAutomacoesWhatsApp()">💾 Salvar automações</button></div>
+<div class="card"><h3>🤖 Automações — desligadas por segurança</h3>
+<p class="mut">WhatsApp desconectado por segurança — somente conexão oficial; use o link manual (wa.me).</p>
+${Object.entries(w.rotulos_automacoes).map(([k,v])=>`<label style="display:block;margin:6px 0"><input type="checkbox" class="waAuto" value="${k}" disabled style="width:auto"> ${esc(v)}</label>`).join('')}</div>
 <div class="card"><h3>📋 Fila e histórico</h3>
 ${w.fila.map(x=>`<p><b>${esc(x.cliente||'')}</b> · ${esc(mascaraTel(x.telefone||''))} · <b>${esc(x.status||'')}</b><br><span class="mut">${esc(x.tipo||'')} · tentativas ${x.tentativas||0}${x.erro?' · '+esc(x.erro):''}</span><br>${esc(x.mensagem||'')}
 ${x.link_whatsapp_web?`<br><a target="_blank" rel="noopener" href="${x.link_whatsapp_web}"><button class="sm">💬 Enviar pelo WhatsApp Web</button></a>`:''}</p>`).join('')||'Nenhuma mensagem na fila ainda.'}</div>`;return}

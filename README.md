@@ -1,3 +1,6 @@
+## 4.20.3 — WhatsApp desconectado por segurança
+Kill-switch padrão DESLIGADO: QR/automações/envio automático não disparam (só religa com WHATSAPP_AUTOMATIC_ENABLED=1 + conexão oficial). Fila/histórico guardados e link manual wa.me mantido.
+
 # ADVOCACIA PRO — IDEIA TECNOLOGIA
 Inteligência jurídica. Gestão sem complicação.
 Etapa 1 local, preview antes de publicar. Dashboard, processos CNJ, clientes, agenda/prazos, financeiro, documentos/modelos, portal do cliente por link, usuários/permissões, DEMO 14 dias sem valores, MINHA IDEIA Rafael.

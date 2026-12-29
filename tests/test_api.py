@@ -45,7 +45,7 @@ def test_etapa3():
  js=c.post("/api/calculadora",json={"tipo":"juros_simples","valor":1000,"taxa":1,"meses":10},headers=h).json()
  jc=c.post("/api/calculadora",json={"tipo":"juros_compostos","valor":1000,"taxa":1,"meses":10},headers=h).json()
  assert js["resultado"]==1100 and jc["resultado"]>1100
- d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.20.2"
+ d=c.get("/api/dashboard3",headers=h).json();assert d["documentos"]>=0 and d["anexos"]==1 and d["versao"]=="4.20.3"
  rel=c.get("/api/relatorio/processos",headers=h).json();assert rel["total_registros"]==1
  seg=c.get("/api/seguranca",headers=h).json();assert "ADMIN_PASSWORD" in seg["orientacao"]
 
@@ -336,7 +336,7 @@ def test_agenda_moderna_vespera_push():
  page=c.get("/").text
  for txt in ["Novo agendamento — audiência e prazo de defesa","buscaClienteAgenda","filtrarClientesAgenda","selecionarClienteAgenda",
   "Data em que o cliente foi notificado pelo oficial de justiça","Data do prazo para a defesa","Data da audiência",
-  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.20.2"]:
+  "Avisar um dia antes da audiência","criarAgenda","abrirAgendaItem","Enviar link ao cliente (WhatsApp)","v4.20.3"]:
   assert txt in page,txt
 
 
@@ -407,28 +407,43 @@ def test_financeiro_acordo_honorarios_assinatura():
  for txt in ["Financeiro — Acordo de honorários","Pesquisar por CPF/CNPJ ou nome","filtrarClientesHonorarios",
   "Tipo de ação","Tributária","Família","Somente 1ª instância","Até o final do processo",
   "Integral (à vista)","Parte do valor (entrada) + parcelas","Cartão de crédito","Outra forma de pagamento",
-  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.20.2"]:assert txt in page,txt
+  "gerarAcordoHonorarios","imprimirAcordoHonorarios","assinatura manual","v4.20.3"]:assert txt in page,txt
 
-def test_whatsapp_linha_pro_qr_fila_automacoes():
- r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
- cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Whats","whatsapp":"(99) 94444-3333"}},headers=h).json()
- st=c.get("/api/whatsapp/status",headers=h).json()
- assert st["sessao"].startswith("advocacia-") and "audiencia_vespera" in st["automacoes"]
- if not st["connector_installed"]:
-  assert not st["connected"] and not st["qr"] and "fila" in st["status_label"]
+def test_whatsapp_kill_switch_desligado_fila_e_link_manual():
+ # kill-switch padrão DESLIGADO: sem QR/automação/envio automático;
+ # fila/histórico guardados e link manual wa.me mantido.
+ import os as _os
+ _os.environ.pop("WHATSAPP_AUTOMATIC_ENABLED",None)
+ _os.environ["WHATSAPP_CONNECTOR_URL"]="https://conector-teste.invalid"
+ _os.environ["WHATSAPP_CONNECTOR_KEY"]="chave-teste"
+ try:
+  r=c.post("/api/login",json={"username":"admin","password":"admin123"});h={"Authorization":"Bearer "+r.json()["token"]}
+  cli=c.post("/api/registros/clientes",json={"data":{"nome":"Cliente Whats","whatsapp":"(99) 94444-3333"}},headers=h).json()
+  st=c.get("/api/whatsapp/status",headers=h).json()
+  assert st["automatico_habilitado"] is False and st["connector_installed"] is False
+  assert not st["connected"] and not st["qr"]
+  assert "desconectado por segurança" in st["status_label"]
+  assert all(v is False for v in st["automacoes"].values())
   assert c.post("/api/whatsapp/conectar",json={},headers=h).status_code==503
- d=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"Lembrete da audiência amanhã.","tipo":"audiencia_vespera"},headers=h)
- assert d.status_code==201,d.text;j=d.json()
- assert j["status"] in ("aguardando conector","enviada","erro ao enviar") and "wa.me/5599944443333" in j["link_whatsapp_web"]
- f=c.post("/api/whatsapp/processar-fila",json={},headers=h).json();assert "fila" in f
- a=c.put("/api/whatsapp/automacoes",json={"automacoes":{"audiencia_vespera":False}},headers=h).json()
- assert a["automacoes"]["audiencia_vespera"] is False
- bloqueada=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"oi","tipo":"audiencia_vespera"},headers=h)
- assert bloqueada.status_code==400
- c.put("/api/whatsapp/automacoes",json={"automacoes":{}},headers=h)
- page=c.get("/").text
- for txt in ["WhatsApp — modo linha PRO","Gerar QR Code / conectar","conectarWhatsApp","processarFilaWhatsApp",
-  "salvarAutomacoesWhatsApp","Fila e histórico","Enviar pelo WhatsApp Web","v4.20.2"]:assert txt in page,txt
+  assert c.post("/api/whatsapp/desconectar",json={},headers=h).status_code==503
+  # automação não dispara
+  bloqueada=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"oi","tipo":"audiencia_vespera"},headers=h)
+  assert bloqueada.status_code==400
+  # manual: guarda na fila + link wa.me, sem enviar
+  d=c.post("/api/whatsapp/enviar",json={"cliente_id":cli["id"],"mensagem":"Lembrete da audiência amanhã.","tipo":"manual"},headers=h)
+  assert d.status_code==201,d.text;j=d.json()
+  assert j["status"]=="aguardando conector" and "wa.me/5599944443333" in j["link_whatsapp_web"]
+  assert "desconectado por segurança" in j["erro"]
+  f=c.post("/api/whatsapp/processar-fila",json={},headers=h).json()
+  assert f["enviadas"]==0 and "fila" in f
+  a=c.put("/api/whatsapp/automacoes",json={"automacoes":{"audiencia_vespera":True}},headers=h).json()
+  assert all(v is False for v in a["automacoes"].values())
+  page=c.get("/").text
+  for txt in ["WhatsApp — desconectado por segurança","Fila e histórico",
+   "Enviar pelo WhatsApp Web","link manual (wa.me)","v4.20.3"]:assert txt in page,txt
+  assert "Gerar QR Code / conectar" not in page
+ finally:
+  _os.environ.pop("WHATSAPP_CONNECTOR_URL",None);_os.environ.pop("WHATSAPP_CONNECTOR_KEY",None)
 
 def test_advogado_cadastro_rico_gravar():
  import random
@@ -459,7 +474,7 @@ def test_advogado_cadastro_rico_gravar():
  assert any(x.get("arquivo")=="certificado.pfx" for x in certs)
  page=c.get("/").text
  for txt in ["Advogados / OAB — cadastro completo","Gravar cadastro","gravarCadastroAdvogado",
-  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","PJe — cadastro do advogado","Tribunal do PJe","Login do PJe (sem a senha)","Certificado do PJe","Validade do certificado do PJe","Status do cadastro no PJe","Não digite a senha","Links principais dos tribunais","https://pje.tjma.jus.br/pje/login.seam","https://pje2.tjma.jus.br/pje2g/login.seam","https://pje1g.trf1.jus.br/pje/login.seam","https://trt16.jus.br/pje","https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads","token/cartão A3 conectado","login <b>não é automático</b>","Abrir PJe do tribunal","botaoAbrirPJe","advogadoPJeCadastrado","PJe cadastrado de","usa o PJe cadastrado do advogado","Anexar certificado","Token da API","v4.20.2"]:assert txt in page,txt
+  "WhatsApp (99) 99999-9999","Tribunais / CNJ que utiliza","PJe — cadastro do advogado","Tribunal do PJe","Login do PJe (sem a senha)","Certificado do PJe","Validade do certificado do PJe","Status do cadastro no PJe","Não digite a senha","Links principais dos tribunais","https://pje.tjma.jus.br/pje/login.seam","https://pje2.tjma.jus.br/pje2g/login.seam","https://pje1g.trf1.jus.br/pje/login.seam","https://trt16.jus.br/pje","https://pjeoffice.trf3.jus.br/pjeoffice-pro/docs/userguide.html#downloads","token/cartão A3 conectado","login <b>não é automático</b>","Abrir PJe do tribunal","botaoAbrirPJe","advogadoPJeCadastrado","PJe cadastrado de","usa o PJe cadastrado do advogado","Anexar certificado","Token da API","v4.20.3"]:assert txt in page,txt
 
 def test_peca_anexo_editor_ia_rafael():
  import base64,io,zipfile
@@ -490,7 +505,7 @@ def test_peca_anexo_editor_ia_rafael():
  with zipfile.ZipFile(io.BytesIO(exp.content)) as z:assert "Texto final" in z.read("word/document.xml").decode()
  txt=c.get(f"/api/pecas/{pid}/exportar?formato=txt",headers=h);assert "Texto final" in txt.text
  page=c.get("/").text
- for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.20.2"]:assert t in page,t
+ for t in ["Anexos e ✍️ Editor de peça","Anexar arquivo (Word, PDF e outros)","editorPeca","Pesquisar / perguntar à IA Rafael","perguntarRafael","salvarPeca","exportarPeca","enviarAnexosPeca","menuFundo","Menu lateral deslizante com o dedo","fimSwipe","v4.20.3"]:assert t in page,t
 
 def test_consulta_cep_correios_viacep(monkeypatch):
  import json as _json
@@ -507,7 +522,7 @@ def test_consulta_cep_correios_viacep(monkeypatch):
  assert c.get("/api/cep/123",headers=h).status_code==400
  assert c.get("/api/cep/65600000").status_code==401
  page=c.get("/").text
- for t in ["Consultar CEP (Correios)","cepStatus","/api/cep/","preenche endereço, cidade e UF automaticamente","v4.20.2"]:assert t in page,t
+ for t in ["Consultar CEP (Correios)","cepStatus","/api/cep/","preenche endereço, cidade e UF automaticamente","v4.20.3"]:assert t in page,t
  assert page.count("Consultar CEP (Correios)")>=3
 
 def test_crie_sua_ideia_menu_anexo_reparo():
@@ -584,7 +599,7 @@ def test_rafael_le_print_ocr_e_responde_pela_tela():
  d=c.post("/api/minha-ideia",json={"texto":"quero tema verde","anexo_ocr":"CONSULTA PROCESSUAL"},headers=h).json()
  assert d["status"]=="feito" and d["anexo"] is None and "Li seu print" not in d["resposta"]
  assert c.post("/api/minha-ideia",json={"texto":"oi, segue print","anexo":anexo,"anexo_ocr":"x"*12001},headers=h).status_code==422
- assert c.get("/health").json()["versao"]=="4.20.2"
+ assert c.get("/health").json()["versao"]=="4.20.3"
  html=c.get("/").text
- for m in ["lerPrintOCR","Rafael está lendo seu print","tesseract.js@5","anexo_ocr","createWorker('por')","v4.20.2"]:
+ for m in ["lerPrintOCR","Rafael está lendo seu print","tesseract.js@5","anexo_ocr","createWorker('por')","v4.20.3"]:
   assert m in html,m

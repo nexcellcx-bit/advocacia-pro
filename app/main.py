@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field
 from sqlalchemy import Column,DateTime,Float,Integer,String,Text,create_engine,text
 from sqlalchemy.orm import declarative_base,sessionmaker
-BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.2"
+BASE=Path(__file__).resolve().parent.parent;VERSAO="4.20.3"
 DB=os.environ.get("DATABASE_URL",f"sqlite:///{BASE/'dados'/'advocacia.db'}")
 for x in ("postgres://","postgresql://"):
  if DB.startswith(x):DB="postgresql+psycopg://"+DB[len(x):]
@@ -1114,19 +1114,24 @@ ________________________________________
    "advogado":adv_nome,"valor":valor,"documento":documento,"contrato":documento,"compromisso":compromisso,"procuracao":compromisso,
    "aviso":"Acordo salvo no financeiro e na ficha do cliente. Assinatura manual: imprima e assine. Digital: gere o link/QR IDEIA CERT para o cliente assinar pelo celular."}
 
-# ---- WhatsApp modo linha PRO: QR sessão + fila + automações ----
-# Mesmo padrão Oficina/Drogaria: conector multi-sessão via
-# WHATSAPP_CONNECTOR_URL/KEY. Sem conector, status honesto, mensagens
-# na fila e WhatsApp Web como alternativa — nunca QR/envio fingido.
+# ---- WhatsApp: KILL-SWITCH de segurança (28/12/2026) ----
+# Envio automático/QR/automações DESLIGADOS por padrão. Só religa com
+# WHATSAPP_AUTOMATIC_ENABLED=1 no ambiente E conexão oficial aprovada.
+# Fila/histórico guardados; link manual wa.me segue livre.
+WHATSAPP_AVISO_SEGURANCA=("WhatsApp desconectado por segurança — somente "
+ "conexão oficial; use o link manual (wa.me).")
+def _wa_automatico_habilitado():
+ return os.environ.get("WHATSAPP_AUTOMATIC_ENABLED","").strip().lower() in ("1","true","sim","yes")
 WA_AUTOMACOES={"audiencia_vespera":"Audiência amanhã — aviso ao cliente","prazo_defesa":"Prazo de defesa vencendo","publicacao_nova":"Nova publicação/intimação do processo","honorarios":"Honorários — acordo/vencimento","assinatura":"Link de assinatura IDEIA CERT","manual":"Mensagem manual do escritório"}
 def _wa_config():
  url=os.environ.get("WHATSAPP_CONNECTOR_URL","").strip().rstrip("/")
  return url,os.environ.get("WHATSAPP_CONNECTOR_KEY","").strip()
 def _wa_instalado():
- u,k=_wa_config();return bool(u and k)
+ u,k=_wa_config();return bool(_wa_automatico_habilitado() and u and k)
 def _wa_sessao(tid):return f"advocacia-{tid}"
 def _wa_req(method,path,body=None,timeout=20):
  url,key=_wa_config()
+ if not _wa_automatico_habilitado():raise HTTPException(503,WHATSAPP_AVISO_SEGURANCA+" Nada foi enviado.")
  if not url or not key:raise HTTPException(503,"Conector de WhatsApp ainda não instalado neste servidor. As mensagens ficam na fila.")
  req=urllib.request.Request(url+path,data=json.dumps(body or {}).encode() if method!="GET" else None,method=method,
   headers={"Content-Type":"application/json","x-connector-key":key})
@@ -1139,8 +1144,13 @@ def _wa_req(method,path,body=None,timeout=20):
  except Exception:
   raise HTTPException(502,"Não consegui falar com o conector de WhatsApp agora — ele pode estar dormindo no plano grátis ou a sessão caiu. Aguarde e tente de novo, ou envie pelo WhatsApp Web.")
 def _wa_status(tid):
+ if not _wa_automatico_habilitado():
+  return {"connector_installed":False,"connected":False,"connecting":False,"phone":"","qr":"",
+   "automatico_habilitado":False,"status_label":WHATSAPP_AVISO_SEGURANCA,
+   "error":WHATSAPP_AVISO_SEGURANCA}
  if not _wa_instalado():
   return {"connector_installed":False,"connected":False,"connecting":False,"phone":"","qr":"",
+   "automatico_habilitado":True,
    "status_label":"Conector de WhatsApp ainda não instalado — mensagens ficam na fila e podem sair pelo WhatsApp Web.",
    "error":"Falta ligar o conector (WHATSAPP_CONNECTOR_URL/KEY) neste servidor."}
  try:d=_wa_req("GET",f"/sessions/{_wa_sessao(tid)}/status",timeout=10)
@@ -1159,6 +1169,7 @@ def _wa_automacoes(s,tid):
  if r:
   try:saved=json.loads(r.data).get("automacoes") or {}
   except Exception:saved={}
+ if not _wa_automatico_habilitado():return {k:False for k in WA_AUTOMACOES}
  return {k:bool(saved.get(k,True)) for k in WA_AUTOMACOES}
 def _wa_fila(s,tid):
  out=[]
@@ -1179,7 +1190,7 @@ def _wa_tentar(s,tid,r):
  d=json.loads(r.data)
  if d.get("status") in ("enviada","cancelada","número inválido"):return d
  if not _wa_instalado():
-  d["status"]="aguardando conector";d["erro"]="Conector não instalado — mensagem na fila; envie pelo WhatsApp Web se for urgente."
+  d["status"]="aguardando conector";d["erro"]=(WHATSAPP_AVISO_SEGURANCA+" Mensagem guardada na fila.") if not _wa_automatico_habilitado() else "Conector não instalado — mensagem na fila; envie pelo WhatsApp Web se for urgente."
   r.data=json.dumps(d,ensure_ascii=False);return d
  tel=re.sub(r"\D","",str(d.get("telefone") or ""))
  if tel and not tel.startswith("55"):tel="55"+tel
@@ -1200,7 +1211,7 @@ def whatsapp_status(authorization:str|None=Header(None)):
   return {**_wa_status(tid),"sessao":_wa_sessao(tid),"automacoes":_wa_automacoes(s,tid),
    "rotulos_automacoes":WA_AUTOMACOES,"fila":fila,
    "na_fila":len([x for x in fila if x.get("status") in ("na fila","aguardando conector","erro ao enviar")]),
-   "aviso":"Modo WhatsApp linha PRO: QR Code da sessão do escritório, fila de mensagens e automações. Sem conector ligado, nada é fingido: fica na fila e o botão WhatsApp Web envia manual."}
+   "aviso":WHATSAPP_AVISO_SEGURANCA+" As mensagens ficam guardadas na fila/histórico e o botão do link manual (wa.me) abre a conversa com o texto pronto."}
 @app.post("/api/whatsapp/conectar")
 def whatsapp_conectar(authorization:str|None=Header(None)):
  p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
@@ -1250,7 +1261,7 @@ def whatsapp_processar(authorization:str|None=Header(None)):
 def whatsapp_automacoes_salvar(b:WhatsAppAutomacoesIn,authorization:str|None=Header(None)):
  p=auth(authorization);check_module(p,"whatsapp",True);tid=tenant(p)
  with Session() as s:
-  auto={k:bool((b.automacoes or {}).get(k,True)) for k in WA_AUTOMACOES}
+  auto={k:(bool((b.automacoes or {}).get(k,True)) if _wa_automatico_habilitado() else False) for k in WA_AUTOMACOES}
   r=s.query(Record).filter_by(tenant_id=tid,module="whatsapp_config").first()
   if not r:r=Record(tenant_id=tid,module="whatsapp_config",data="{}");s.add(r)
   r.data=json.dumps({"automacoes":auto},ensure_ascii=False)
